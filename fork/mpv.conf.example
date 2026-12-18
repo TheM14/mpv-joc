@@ -1,41 +1,25 @@
-# ad_joc: E-AC-3 JOC through the JustOneCacophony renderer.
-# Copy the lines you need into mpv.conf; all of them are ordinary mpv options.
+# mpv-joc - Native ad_joc decoder for Windows and Android
+# Add these lines to mpv.conf only if your player includes ad_joc.
+# The decoder defaults to binaural output with 7.1 as the speaker layout.
+# This example uses 2.0 speakers so you can start without a headphone model.
 
-ad = joc
+ad=joc
+ad-joc-binaural=no
+ad-joc-layout=2.0
 
-# Binaural (stereo) output. On by default; "no" renders the speaker layout below.
-ad-joc-binaural = yes
+# For headphones, change ad-joc-binaural to yes above.
+# Uncomment one path below and point it to a Rosella model the player can read.
+# ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
+# ad-joc-hrtf=/sdcard/Download/binaural.personalized_headphone
+# ad-joc-mode=mid
+# ad-joc-rosella-filterbank=public
 
-# Take over ordinary PCM and non-JOC audio too. Off by default: with no, only
-# E-AC-3 JOC reaches ad_joc and other codecs use mpv's normal decoder.
-ad-joc-pcm = no
+# PCM takeover is off by default. It uses the same output settings as JOC.
+# ad-joc-pcm=yes
 
-# HRTF input: SOFA, a Rosella .personalized_headphone, or a compiled .jochrtf.
-# The kind is detected from the file, so do not name it here.
-# Leave empty to search <mpv.exe>/HRTF/binaural.personalized_headphone, then the same name under
-# the mpv config dir.
-ad-joc-hrtf =
+# Gain ranges from -60 to +12 dB. Quantized samples still reach mpv as float32.
+# ad-joc-gain-db=-3
+# ad-joc-int24=yes
 
-# Speaker layout, used when ad-joc-binaural=no (and as the fallback when no
-# HRTF can be found; mpv then downmixes it to whatever the device wants).
-# 2.0 3.1 4.0 5.1 7.1 5.1.2 5.1.4 7.1.2 7.1.4 9.1.4 9.1.6
-ad-joc-layout = 7.1
-
-# Binaural rendering mode: near | mid | far.
-ad-joc-mode = mid
-
-# Rosella input only: which filterbank the renderer uses. 1 = the public bank
-# (13 taps / 6 slots, the default), 2 = the captured bank (11 taps / 3 slots)
-# that matches the reference renderer. Ignored for SOFA and .jochrtf input.
-ad-joc-rosella-filterbank = 1
-
-# Extra gain in dB (-60 .. 12).
-ad-joc-gain-db = 0
-
-# Quantise the output to the renderer's 24-bit rule (the same truncation
-# the renderer's own frontends deliver in int24 mode). Off = plain float32.
-ad-joc-int24 = no
-
-# Android: there is no executable directory to search, so ad-joc-hrtf must be
-# a full path the app can read.
-# ad-joc-hrtf = /sdcard/Download/binaural.personalized_headphone
+# Enable decoder diagnostics temporarily. Select tracks in mpv's audio menu.
+# msg-level=ad=v
