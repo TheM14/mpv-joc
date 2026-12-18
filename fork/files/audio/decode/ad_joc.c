@@ -396,6 +396,14 @@ static void process_host(struct mp_filter *f, struct priv *p)
             p->num_probe_packets = 0;
             p->probe_packet_pos = 0;
         }
+    } else if (p->eof_pending) {
+        // The child can accept only one frame per request. Preserve EOF until
+        // every retained probe packet has actually crossed the input pin.
+        if (p->probe_packet_pos == p->num_probe_packets && mp_pin_in_needs_data(child_in)) {
+            mp_pin_in_write(child_in, p->eof_frame);
+            p->eof_frame = MP_NO_FRAME;
+            p->eof_pending = false;
+        }
     } else if (mp_pin_can_transfer_data(child_in, f->ppins[0])) {
         struct mp_frame frame = mp_pin_out_read(f->ppins[0]);
         mp_pin_in_write(child_in, frame);
@@ -715,34 +723,21 @@ static void ad_joc_process(struct mp_filter *f)
 
     struct mp_frame in = mp_pin_out_read(f->ppins[0]);
     if (in.type == MP_FRAME_EOF) {
-        if (p->path == PATH_UNDECIDED && p->frames_in > 0) {
-            if (classify_has_joc(p)) {
-                p->path = PATH_JOC;
-                clear_probe_packets(p);
-            } else if (switch_to_native(f, p)) {
-                struct mp_pin *child_in = p->native->f->pins[0];
-                for (int i = 0; i < p->num_probe_packets; i++) {
-                    if (!mp_pin_in_needs_data(child_in))
-                        break;
-                    struct mp_frame pf = p->probe_packets[i];
-                    p->probe_packets[i] = MP_NO_FRAME;
-                    mp_pin_in_write(child_in, pf);
-                }
-                clear_probe_packets(p);
-                if (mp_pin_in_needs_data(child_in))
-                    mp_pin_in_write(child_in, in);
-                else
-                    mp_frame_unref(&in);
-                process_host(f, p);
-                mp_filter_internal_mark_progress(f);
-                return;
-            }
-        }
         if (!p->eof) {
             p->eof = true;
             if (p->carry_len > 0) {
                 feed(p, 1);
                 p->carry_len = 0;
+            }
+            if (p->path == PATH_UNDECIDED) {
+                if (!classify_has_joc(p)) {
+                    p->eof_frame = in;
+                    p->eof_pending = true;
+                    process_host(f, p);
+                    return;
+                }
+                p->path = PATH_JOC;
+                clear_probe_packets(p);
             }
             joc_stream_flush(p->stream);
         }
@@ -780,7 +775,7 @@ static void ad_joc_process(struct mp_filter *f)
     if (!retained)
         talloc_free(pkt);
 
-    if (p->path == PATH_UNDECIDED && p->frames_in >= 8) {
+    if (p->path == PATH_UNDECIDED && (p->frames_in >= 8 || p->num_probe_packets == 16)) {
         if (classify_has_joc(p)) {
             p->path = PATH_JOC;
             clear_probe_packets(p);
@@ -798,8 +793,7 @@ static void ad_joc_process(struct mp_filter *f)
 static void ad_joc_reset(struct mp_filter *f)
 {
     struct priv *p = f->priv;
-    if (p->path == PATH_UNDECIDED)
-        clear_probe_packets(p);
+    clear_probe_packets(p);
     /* mpv restarts the packet stream at the seek target without pre-roll, so
      * the renderer cannot be carried across the discontinuity: whatever it
      * buffered belongs to the old position and would be emitted as if it were
@@ -849,6 +843,9 @@ static void ad_joc_reset(struct mp_filter *f)
 static void ad_joc_destroy(struct mp_filter *f)
 {
     struct priv *p = f->priv;
+    clear_probe_packets(p);
+    if (p->eof_pending)
+        mp_frame_unref(&p->eof_frame);
     if (p->stream) {
         joc_stream_destroy(p->stream);
         p->stream = NULL;
