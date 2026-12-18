@@ -5,10 +5,44 @@
  */
 
 #include <string.h>
+#include <stdlib.h>
 
 #include "audio/decode/joc_eac3.h"
 
 #define EAC3_SYNCWORD 0x0B77u
+
+int joc_eac3_config(const uint8_t *data, size_t size, joc_eac3_parser parse)
+{
+    dekophony_frame_params *frame = calloc(1, sizeof(*frame));
+    if (!frame)
+        return -1;
+    size_t offset = 0;
+    int config = -1;
+    for (unsigned i = 0; i < 8; ++i) {
+        size_t bytes = joc_eac3_frame_header_at(data, size, offset, NULL);
+        if (!bytes || bytes > size - offset)
+            break;
+        frame->struct_size = sizeof(*frame);
+        frame->struct_version = DEKOPHONY_FRAME_PARAMS_VERSION;
+        dekophony_emdf_info info = {0};
+        info.struct_size = sizeof(info);
+        info.struct_version = DEKOPHONY_EMDF_INFO_VERSION;
+        if (parse(data + offset, bytes, frame, &info) == DEKOPHONY_OK) {
+            int oamd = 0, joc = 0;
+            for (uint32_t j = 0; j < info.payload_count; ++j) {
+                oamd |= info.payloads[j].id == 11;
+                joc |= info.payloads[j].id == 14;
+            }
+            if (oamd && joc) {
+                config = frame->dmx_config_idx;
+                break;
+            }
+        }
+        offset += bytes;
+    }
+    free(frame);
+    return config;
+}
 
 static uint32_t read_bits(const uint8_t *data, size_t start, size_t count)
 {

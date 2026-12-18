@@ -1,7 +1,7 @@
 /*
  * MIT License, Copyright (c) 2026 TheM14
  *
- * Shared AC-3 and E-AC-3 packet framing for the two mpv adapters.
+ * Shared AC-3 and E-AC-3 packet framing and probing for the two mpv adapters.
  */
 
 /* E-AC-3 syncframe walking, sized for the audio decoder in ad_joc.c.
@@ -9,17 +9,22 @@
  * An E-AC-3 "audio frame" can be more than one syncframe: a 7-channel JOC
  * program interleaves an independent and a dependent substream, and the
  * renderer pairs one whole audio frame with one 1536-sample bed frame.  These
- * helpers are a C port of the subset of the upstream eac3_scan.cpp that the
- * decoder needs (no EMDF/JOC inspection: the renderer itself validates that).
+ * helpers keep the substreams together in both playback paths.
  */
 #pragma once
 
 #include <stddef.h>
 #include <stdint.h>
+#include <dekophony_core.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+/* The plugin resolves the parser at runtime. ad_joc links it directly. */
+typedef dekophony_error (DEKOPHONY_CALL *joc_eac3_parser)(
+    const uint8_t *, size_t, dekophony_frame_params *, dekophony_emdf_info *);
+int joc_eac3_config(const uint8_t *data, size_t size, joc_eac3_parser parse);
 
 struct joc_eac3_header {
     size_t frame_bytes;

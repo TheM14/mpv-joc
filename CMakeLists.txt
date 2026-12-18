@@ -9,7 +9,8 @@ file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt"
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     deps.lock.json tools/deps.py fork/tools/apply_edits.py
     fork/files/audio/decode/ad_joc.c fork/files/audio/decode/ad_joc.h
-    fork/files/audio/decode/joc_eac3.c fork/files/audio/decode/joc_eac3.h)
+    fork/files/audio/decode/joc_eac3.c fork/files/audio/decode/joc_eac3.h
+    fork/files/audio/decode/joc_bed.h)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 set(DEKOPHONY_SOURCE "" CACHE PATH "Development checkout of Dekophony")
 set(MPV_REF "" CACHE STRING "Development override for the locked mpv revision")
@@ -33,6 +34,10 @@ math(EXPR last "${count} - 1")
 set(DEKOPHONY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(DEKOPHONY_BUILD_DEVTOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${deko}" "${CMAKE_CURRENT_BINARY_DIR}/dekophony" EXCLUDE_FROM_ALL)
+add_subdirectory(fork/native)
+set_target_properties(mpv_joc_eac3 PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/sdk/$<CONFIG>/lib")
 foreach(i RANGE ${last})
     string(JSON mod GET "${modules}" ${i})
     set_target_properties(dekophony_${mod} PROPERTIES
@@ -41,7 +46,7 @@ foreach(i RANGE ${last})
 endforeach()
 add_custom_target(dekophony_sdk ALL
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${deko}/include" "${CMAKE_BINARY_DIR}/sdk/$<CONFIG>/include"
-    DEPENDS dekophony_core VERBATIM)
+    DEPENDS dekophony_core mpv_joc_eac3 VERBATIM)
 
 add_library(joc_mpv SHARED
     src/cplugin_main.cpp
