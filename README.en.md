@@ -1,13 +1,13 @@
 # mpv-joc
 
-[简体中文](README.md) · [Get started](#start) · [Verify JOC playback](#check) · [Settings](#options) · [Channel order](#channels) · [Troubleshooting](#help) · [Build](#build) · [Changelog](CHANGELOG.en.md)
+[简体中文](README.md) · [Get started](#installation-and-first-playback) · [Verify JOC playback](#verify-joc-playback-and-select-a-track) · [Settings](#settings) · [Channel order](#speaker-layouts-and-channel-order) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source) · [Changelog](CHANGELOG.en.md)
 
 **mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** tracks in mpv. FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) uses it with the JOC data and spatial metadata to reconstruct audio objects, then renders them to binaural stereo for headphones or up to 16 speaker channels (9.1.6). mpv handles synchronization, filtering and device output from the resulting 48 kHz PCM.
 
 | Integration | Supported platforms | How it works |
 |---|---|---|
-| [`cplugin`](#plugin) | Windows x64 | Loads into an existing mpv build as a C plugin, runs a separate FFmpeg executable to decode the underlying audio and adds the rendered audio as an external track. |
-| [`ad_joc`](#native) | Windows x64, [Android arm64](fork/docs/android.en.md) (experimental) | Runs inside mpv as a built-in decoder, processing the selected track directly and preserving its timestamps. |
+| [`cplugin`](#use-your-existing-mpv) | Windows x64 | Loads into an existing mpv build as a C plugin, runs a separate FFmpeg executable to decode the underlying audio and adds the rendered audio as an external track. |
+| [`ad_joc`](#use-mpv-with-the-built-in-decoder) | Windows x64, [Android arm64](fork/docs/android.en.md) (experimental) | Runs inside mpv as a built-in decoder, processing the selected track directly and preserving its timestamps. |
 
 Both integrations have been tested in mpv on Windows with 5.1 and 7.1 beds. The Android debug APK builds and passes signature verification. Playback on a device remains untested.
 
@@ -17,7 +17,7 @@ The project renders JOC locally. It does not provide Atmos bitstream passthrough
 
 ## Installation and first playback
 
-Open a successful [Windows build](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) and download the appropriate test build under **Artifacts**, or [build from source](#build). **Enable one integration per player.**
+Open a successful [Windows build](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) and download the appropriate test build under **Artifacts**, or [build from source](#build-from-source). **Enable one integration per player.**
 
 Start with a local file known to contain JOC. The examples use **2.0 speakers** so you can try playback without a headphone model. Run PowerShell commands in the directory containing `mpv.exe` and replace `movie.mkv` with your file.
 
@@ -112,13 +112,13 @@ In `mpv.conf`, use one `script-opt=joc-key=value` line per plugin option. For th
 | Plugin | Native player | Default and effect |
 |---|---|---|
 | `joc-output` | `ad-joc-binaural` | Defaults to `binaural` / `yes`. Use `speaker` / `no` for speakers. |
-| `joc-layout` | `ad-joc-layout` | `7.1`. Selects a [speaker layout](#channels). |
+| `joc-layout` | `ad-joc-layout` | `7.1`. Selects a [speaker layout](#speaker-layouts-and-channel-order). |
 | `joc-hrtf` | `ad-joc-hrtf` | Empty for automatic lookup. Accepts the full path to a model file. |
 | `joc-mode` | `ad-joc-mode` | Binaural listening distance. Defaults to `mid`. Also accepts `near` and `far`. |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | `public` (`1`) by default. Also accepts `captured` (`2`). |
 | `joc-gain-db` | `ad-joc-gain-db` | `0` dB. Negative values attenuate the signal. The native decoder accepts −60 to +12 dB. |
 | `joc-int24` | `ad-joc-int24` | `no` for float32. If enabled, the plugin delivers a 24-bit integer WAV. The native decoder delivers quantized values to mpv as float32. |
-| `joc-pcm` | `ad-joc-pcm` | `no`. Enables [ordinary audio takeover](#pcm). |
+| `joc-pcm` | `ad-joc-pcm` | `no`. Enables [ordinary audio takeover](#ordinary-audio-takeover). |
 
 <details>
 <summary>Plugin-only options, including FFmpeg, WASAPI and logging</summary>
@@ -200,7 +200,7 @@ On Windows x64, install Git, Visual Studio 2022 with Desktop development with C+
 
 The first command produces `build/windows/artifacts/cplugin/`. The second builds both integrations, stages the player in `build/windows/artifacts/player/` and compares PCM after regular E-AC-3 fallback. Both scripts accept `-Python` to select the interpreter.
 
-The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development), [Android builds](fork/docs/android.en.md#build) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.0.0/include/dekophony_stream.h).
+The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.0.0/include/dekophony_stream.h).
 
 ## Licensing
 

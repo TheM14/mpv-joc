@@ -1,6 +1,6 @@
 # mpv 原生 JOC 解码器
 
-[English](README.en.md) · [安装与设置](../README.md#native) · [mpv.conf 示例](mpv.conf.example) · [Android](docs/android.md) · [构建与验证](#development)
+[English](README.en.md) · [安装与设置](../README.md#使用内置解码器的-mpv) · [mpv.conf 示例](mpv.conf.example) · [Android](docs/android.md) · [构建与验证](#开发与构建)
 
 `ad_joc` 是编入 mpv 和 libmpv 的音频解码器。它直接接收 mpv 选中的音轨及其时间戳，视频、字幕、音轨切换、滤镜和设备输出仍由 mpv 管理。适合多语言电影和需要明确声道位置的扬声器系统。播放过程中使用随包的 FFmpeg 库和 Dekophony 共享库，无需启动外部进程或回环服务器。
 
@@ -13,8 +13,8 @@
 ```
 
 - `ad=joc` 启用解码器。移除该设置可恢复 mpv 的默认选择。不要同时加载 `joc_mpv.dll`。
-- `ad-joc-layout` 决定渲染布局。`audio-channels=auto` 让 mpv 优先尝试原声道布局。请根据实际设备选择合适的[声道配置](../README.md#channels)，核对日志中的 `renderer:` 和 `AO:`。扬声器输出与耳机双耳都可能是两声道。
-- 耳机用户可设置 `ad-joc-binaural=yes`，并用 `ad-joc-hrtf` 指向自己的 Rosella 模型。普通音频接管默认关闭，用法见[设置](../README.md#options)。
+- `ad-joc-layout` 决定渲染布局。`audio-channels=auto` 让 mpv 优先尝试原声道布局。请根据实际设备选择合适的[声道配置](../README.md#扬声器布局与声道顺序)，核对日志中的 `renderer:` 和 `AO:`。扬声器输出与耳机双耳都可能是两声道。
+- 耳机用户可设置 `ad-joc-binaural=yes`，并用 `ad-joc-hrtf` 指向自己的 Rosella 模型。普通音频接管默认关闭，用法见[设置](../README.md#设置)。
 
 ## 解码、回退和跳转
 
@@ -28,7 +28,7 @@
 
 ## 开发与构建
 
-在仓库根目录使用[Windows 构建环境](../README.md#build)。只检查补丁可用第一条命令。第二条执行完整构建与回退测试。
+在仓库根目录使用[Windows 构建环境](../README.md#从源码构建)。只检查补丁可用第一条命令。第二条执行完整构建与回退测试。
 
 ```powershell
 .\fork\tools\build_fork.ps1 -SkipBuild

@@ -1,6 +1,6 @@
 # Try mpv-joc on Android
 
-[简体中文](android.md) · [Project overview](../../README.en.md) · [Native decoder](../README.en.md) · [Example configuration](../mpv.conf.example) · [Local build](#build)
+[简体中文](android.md) · [Project overview](../../README.en.md) · [Native decoder](../README.en.md) · [Example configuration](../mpv.conf.example) · [Local build](#build-on-linux)
 
 **Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. CI has verified arm64 cross-compilation, JNI linking, the debug APK and its signature. Installation, real-time rendering performance, A/V sync and channel routing on a device remain untested.
 

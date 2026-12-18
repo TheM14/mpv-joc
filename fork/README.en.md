@@ -1,6 +1,6 @@
 # Native JOC decoder for mpv
 
-[简体中文](README.md) · [Installation and settings](../README.en.md#native) · [Example mpv.conf](mpv.conf.example) · [Android](docs/android.en.md) · [Build and test](#development)
+[简体中文](README.md) · [Installation and settings](../README.en.md#use-mpv-with-the-built-in-decoder) · [Example mpv.conf](mpv.conf.example) · [Android](docs/android.en.md) · [Build and test](#development-and-builds)
 
 `ad_joc` is an audio decoder built into mpv and libmpv. It receives packets and timestamps from the selected track. mpv manages video, subtitles, track switching, filters and output devices. This makes it a good fit for multilingual movies and speaker systems that need explicit channel positions. It uses the bundled FFmpeg and Dekophony libraries in process, without an external decoder executable or a loopback server.
 
@@ -13,8 +13,8 @@ Download `mpv-ad-joc-windows` from a successful [Windows build](https://github.c
 ```
 
 - `ad=joc` enables the decoder. Remove it to restore mpv's default decoder selection. Keep `joc_mpv.dll` disabled in this player.
-- `ad-joc-layout` sets the render layout. `audio-channels=auto` asks mpv to prefer the original channel layout. Choose a [layout](../README.en.md#channels) your device accepts and check both `renderer:` and `AO:` in the log. Both speaker and headphone rendering can produce stereo.
-- For headphones, set `ad-joc-binaural=yes` and point `ad-joc-hrtf` at your Rosella model. Ordinary audio takeover defaults to off. See [settings](../README.en.md#options).
+- `ad-joc-layout` sets the render layout. `audio-channels=auto` asks mpv to prefer the original channel layout. Choose a [layout](../README.en.md#speaker-layouts-and-channel-order) your device accepts and check both `renderer:` and `AO:` in the log. Both speaker and headphone rendering can produce stereo.
+- For headphones, set `ad-joc-binaural=yes` and point `ad-joc-hrtf` at your Rosella model. Ordinary audio takeover defaults to off. See [settings](../README.en.md#settings).
 
 ## Decoding, fallback and seeking
 
@@ -28,7 +28,7 @@ Seeking clears queued packets, audio and timestamps and recreates the render str
 
 ## Development and builds
 
-Use the [Windows build environment](../README.en.md#build) at the repository root. The first command checks source preparation and patching. The second runs a full build and fallback test.
+Use the [Windows build environment](../README.en.md#build-from-source) at the repository root. The first command checks source preparation and patching. The second runs a full build and fallback test.
 
 ```powershell
 .\fork\tools\build_fork.ps1 -SkipBuild

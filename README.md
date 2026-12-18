@@ -1,13 +1,13 @@
 # mpv-joc
 
-[English](README.en.md) · [安装与首次播放](#start) · [确认 JOC 生效](#check) · [设置](#options) · [声道顺序](#channels) · [常见问题](#help) · [构建](#build) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [安装与首次播放](#安装与首次播放) · [确认 JOC 生效](#确认-joc-生效与选择音轨) · [设置](#设置) · [声道顺序](#扬声器布局与声道顺序) · [常见问题](#常见问题) · [构建](#从源码构建) · [更新日志](CHANGELOG.md)
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨。FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) 结合 JOC 数据和空间元数据重建音频对象，再渲染成耳机双耳立体声或最多 16 声道（9.1.6）的扬声器音频。mpv 接收 48 kHz PCM，负责同步、滤镜和设备输出。
 
 | 接入方式 | 支持平台 | 工作方式 |
 |---|---|---|
-| [`cplugin`](#plugin) | Windows x64 | 作为 C 插件加载到现有 mpv，调用独立的 FFmpeg 解码基础音频，将渲染结果作为外部音轨播放。 |
-| [`ad_joc`](#native) | Windows x64、[Android arm64](fork/docs/android.md)（实验性） | 作为 mpv 内置解码器，直接处理当前选中的音轨，沿用原音轨的时间戳。 |
+| [`cplugin`](#使用现有-mpv) | Windows x64 | 作为 C 插件加载到现有 mpv，调用独立的 FFmpeg 解码基础音频，将渲染结果作为外部音轨播放。 |
+| [`ad_joc`](#使用内置解码器的-mpv) | Windows x64、[Android arm64](fork/docs/android.md)（实验性） | 作为 mpv 内置解码器，直接处理当前选中的音轨，沿用原音轨的时间戳。 |
 
 两种接入方式均已在 Windows 上通过 mpv 实际播放测试，覆盖 5.1 和 7.1 基础音频。Android 调试 APK 已通过构建和签名校验，尚未实机验证。
 
@@ -17,7 +17,7 @@
 
 ## 安装与首次播放
 
-在 [Windows 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) 中打开一次成功的运行，从 **Artifacts** 下载下方对应的压缩包，或[从源码构建](#build)。这些是测试产物。**同一播放器只启用一种接入方式。**
+在 [Windows 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) 中打开一次成功的运行，从 **Artifacts** 下载下方对应的压缩包，或[从源码构建](#从源码构建)。这些是测试产物。**同一播放器只启用一种接入方式。**
 
 先找一段已知包含 JOC 的本地文件，用 **2.0 扬声器**测试。这个配置无需耳机模型。以下命令在 `mpv.exe` 所在目录的 PowerShell 中运行，请将 `movie.mkv` 换成自己的文件。
 
@@ -112,13 +112,13 @@ ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 | 插件 | 原生版 | 默认值与用途 |
 |---|---|---|
 | `joc-output` | `ad-joc-binaural` | 默认 `binaural` / `yes`。扬声器用 `speaker` / `no`。 |
-| `joc-layout` | `ad-joc-layout` | `7.1`，选择[扬声器布局](#channels)。 |
+| `joc-layout` | `ad-joc-layout` | `7.1`，选择[扬声器布局](#扬声器布局与声道顺序)。 |
 | `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，也可指定模型文件的完整路径。 |
 | `joc-mode` | `ad-joc-mode` | 默认 `mid`，另有 `near`、`far`，选择双耳渲染距离。 |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | 默认 `public`（`1`），另有 `captured`（`2`）。 |
 | `joc-gain-db` | `ad-joc-gain-db` | `0` dB，负值衰减。原生版范围为 −60 至 +12 dB。 |
 | `joc-int24` | `ad-joc-int24` | `no`，默认 float32。开启后插件交付 24 位整数 WAV，原生版将量化后的样本以 float32 交给 mpv。 |
-| `joc-pcm` | `ad-joc-pcm` | `no`，可选的[普通音频接管](#pcm)。 |
+| `joc-pcm` | `ad-joc-pcm` | `no`，可选的[普通音频接管](#普通音频接管)。 |
 
 <details>
 <summary>插件专用选项，包括 FFmpeg、WASAPI 和日志</summary>
@@ -200,7 +200,7 @@ ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 
 第一条生成 `build/windows/artifacts/cplugin/`。第二条同时构建插件和原生播放器，将播放器放在 `build/windows/artifacts/player/`，并比较普通 E-AC-3 回退后的 PCM。两个脚本都接受 `-Python` 指定解释器。
 
-[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#development)、[Android 构建](fork/docs/android.md#build)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.0.0/include/dekophony_stream.h)。
+[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.0.0/include/dekophony_stream.h)。
 
 ## 许可
 

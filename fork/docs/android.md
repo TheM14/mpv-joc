@@ -1,6 +1,6 @@
 # 在 Android 上试用 mpv-joc
 
-[English](android.en.md) · [项目首页](../../README.md) · [原生解码器](../README.md) · [配置示例](../mpv.conf.example) · [本地构建](#build)
+[English](android.en.md) · [项目首页](../../README.md) · [原生解码器](../README.md) · [配置示例](../mpv.conf.example) · [本地构建](#在-linux-上构建)
 
 **实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`。CI 已完成 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。尚未在 Android 设备上验证安装、实时渲染性能、音画同步或声道输出。
 

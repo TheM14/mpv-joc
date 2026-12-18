@@ -1,13 +1,13 @@
 # Changelog
 
-[简体中文](CHANGELOG.md) · [Installation and settings](README.en.md#start)
+[简体中文](CHANGELOG.md) · [Installation and settings](README.en.md#installation-and-first-playback)
 
 ## Unreleased
 
 ### Upgrading
 
 - The Windows plugin, native player and Android decoder now use [Dekophony 2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0). When upgrading the Windows plugin, replace `scripts/joc_mpv.dll` and the seven `dekophony_*.dll` files in its parent directory together. Remove any previous `joc-core` override or point it to the matching `dekophony_core.dll`.
-- Binaural playback uses a user-supplied Rosella `.personalized_headphone` model. Check any existing `joc-hrtf` or `ad-joc-hrtf` setting. You can try JOC without a model in [speaker mode](README.en.md#start).
+- Binaural playback uses a user-supplied Rosella `.personalized_headphone` model. Check any existing `joc-hrtf` or `ad-joc-hrtf` setting. You can try JOC without a model in [speaker mode](README.en.md#installation-and-first-playback).
 
 ### Playback fixes
 
