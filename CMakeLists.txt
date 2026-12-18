@@ -51,7 +51,9 @@ add_custom_target(dekophony_sdk ALL
 add_library(joc_mpv SHARED
     src/cplugin_main.cpp
     src/joc_decode.cpp
+    src/eac3_input.cpp
     src/container_scan.cpp
+    fork/native/joc_bed.cpp
     fork/files/audio/decode/joc_eac3.c
     src/log.cpp
     src/plugin/audio_source.cpp
@@ -60,9 +62,10 @@ add_library(joc_mpv SHARED
     src/plugin/wav.cpp
 )
 add_dependencies(joc_mpv dekophony_sdk)
-target_compile_features(joc_mpv PRIVATE cxx_std_17)
+target_compile_features(joc_mpv PRIVATE cxx_std_20)
 target_include_directories(joc_mpv PRIVATE src fork/files "${mpv}/include" "${deko}/include")
 target_compile_definitions(joc_mpv PRIVATE
+    JOC_BED_STATIC
     NOMINMAX
     WIN32_LEAN_AND_MEAN
     _CRT_SECURE_NO_WARNINGS
@@ -70,6 +73,6 @@ target_compile_definitions(joc_mpv PRIVATE
     _UNICODE
 )
 target_compile_options(joc_mpv PRIVATE /W4 /utf-8 $<$<COMPILE_LANGUAGE:CXX>:/permissive-;/EHsc> /fp:precise)
-target_link_libraries(joc_mpv PRIVATE ws2_32)
+target_link_libraries(joc_mpv PRIVATE ws2_32 eac3_decoder)
 set_target_properties(joc_mpv PROPERTIES PREFIX "" OUTPUT_NAME "joc_mpv")
 set_property(TARGET joc_mpv PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")

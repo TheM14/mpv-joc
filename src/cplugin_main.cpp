@@ -294,8 +294,8 @@ struct Plugin {
     bool probe(const std::string& path, joc_decode::Settings* settings, double* duration) {
         const std::uint64_t tag_bytes = leading_tag_bytes(path);
         const joc_decode::FileProbe bare = joc_decode::probe_file(config.core_dll, path, 0, tag_bytes);
-        if (bare.readable && bare.joc) {
-            settings->input_kind = joc_decode::InputKind::kBare;
+        if (bare.joc_config >= 0) {
+            settings->joc_config = bare.joc_config;
             settings->stream_start_bytes = tag_bytes;
             *duration = bare.duration_seconds;
             joc_log::line("probe: %s is a JOC stream (%llu frames, %.3f s)", path.c_str(),
@@ -306,7 +306,6 @@ struct Plugin {
         if (container.kind == joc_container::Kind::kNone || !container.eac3) {
             if (config.pcm && (pcm_extension(path) || container.kind != joc_container::Kind::kNone)) {
                 settings->pcm_takeover = true;
-                settings->audio_index = container.audio_index;
                 *duration = container.duration_seconds;
                 joc_log::line("probe: %s is an ordinary PCM/TrueHD source (ffmpeg takeover)",
                               path.c_str());
@@ -316,34 +315,16 @@ struct Plugin {
                           container.detail.c_str());
             return false;
         }
-        bool verdict = false;
-        std::string detail;
-        if (!joc_decode::probe_container_joc(config.core_dll, config.ffmpeg, path,
-                                             container.audio_index, &verdict,
-                                             &detail, container.kind == joc_container::Kind::kMatroska
-                                                 ? duration : nullptr)) {
-            // A failed probe is not evidence that the track is non-JOC.  Keep the
-            // existing JOC path instead of stealing a possibly-JOC file for PCM.
-            joc_log::line("probe: cannot examine container %s track %u (%s); leaving it alone",
-                          path.c_str(), container.audio_index, detail.c_str());
-            return false;
-        }
-        if (!verdict) {
-            if (config.pcm) {
-                settings->pcm_takeover = true;
-                settings->audio_index = container.audio_index;
-                *duration = container.duration_seconds;
-                joc_log::line("probe: container %s track %u is not JOC; ffmpeg takeover",
-                              path.c_str(), container.audio_index);
-                return true;
-            }
+        const auto track = joc_decode::probe_container(
+            config.core_dll, path, container.track_id, container.kind == joc_container::Kind::kMatroska);
+        if (track.joc_config < 0) {
             joc_log::line("probe: container %s track %u is not JOC (%s)", path.c_str(),
-                          container.audio_index, detail.c_str());
+                          container.audio_index, track.detail.c_str());
             return false;
         }
-        settings->input_kind = joc_decode::InputKind::kContainer;
-        settings->audio_index = container.audio_index;
-        if (!(*duration > 0)) *duration = container.duration_seconds;
+        settings->track_id = container.track_id;
+        settings->joc_config = track.joc_config;
+        *duration = track.duration_seconds > 0 ? track.duration_seconds : container.duration_seconds;
         joc_log::line("probe: %s carries JOC in audio track %u (%.3f s)", path.c_str(),
                       container.audio_index, *duration);
         return true;
@@ -372,7 +353,6 @@ struct Plugin {
         settings.force_int24 = config.force_int24;
         settings.object_delay_samples = config.object_delay_samples;
         settings.native_threads = config.native_threads;
-        settings.ffmpeg_path = config.ffmpeg;
         settings.core_path = config.core_dll;
         settings.pipeline_delay_samples = joc_decode::kJocSeekPipelineDelaySamples;
         settings.seek_preroll_frames = joc_decode::kJocSeekPrerollFrames;
@@ -381,7 +361,10 @@ struct Plugin {
         if (!probe(path, &settings, &duration)) return false;
 
         // The cplugin's PCM renderer always produces binaural stereo.
-        if (settings.pcm_takeover) settings.output = joc_decode::Output::kBinaural;
+        if (settings.pcm_takeover) {
+            settings.output = joc_decode::Output::kBinaural;
+            settings.ffmpeg_path = config.ffmpeg;
+        }
         if (settings.hrtf_file.empty() && settings.output == joc_decode::Output::kBinaural) {
             settings.hrtf_file = default_hrtf_file();
         }
@@ -443,7 +426,7 @@ struct Plugin {
         probed_joc = true;
         joc_log::line("prepare: %s -> %s (%s, %s)", path.c_str(), url.c_str(),
                       stream->format_channels().c_str(),
-                      config.ffmpeg.c_str());
+                      settings.pcm_takeover ? config.ffmpeg.c_str() : "native E-AC-3");
         return true;
     }
 

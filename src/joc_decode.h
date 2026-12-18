@@ -1,5 +1,4 @@
-// mpv supplies the input selection. FFmpeg decodes the bed, and the dynamically
-// loaded Dekophony streaming API renders the paired metadata and PCM.
+// Dekophony decodes and renders JOC. Only PCM takeover starts FFmpeg.
 #pragma once
 
 #include <cstddef>
@@ -33,18 +32,10 @@ enum class Output {
     kSpeaker = 1,   // N channels, named layout
 };
 
-// Where the E-AC-3 syncframes come from.  A bare stream is read straight from the
-// file; inside a container the track has to be extracted first (ffmpeg, stream copy).
-enum class InputKind {
-    kBare = 0,
-    kContainer = 1,
-};
-
 struct Settings {
     Output output = Output::kBinaural;
-    InputKind input_kind = InputKind::kBare;
-    // Which of the container's audio tracks holds the E-AC-3 stream, 0-based.
-    unsigned audio_index = 0;
+    std::uint64_t track_id = 0;  // zero for bare E-AC-3
+    int joc_config = -1;
     std::string speaker_layout = "7.1";
     // Filterbank of the Rosella path: 0 = the renderer's default (public bank),
     // 2 = the captured bank.  Only the Rosella input reads it.
@@ -128,10 +119,7 @@ std::string resolve_hrtf_file(const Settings& settings);
 
 // Result of examining a file without rendering anything.
 struct FileProbe {
-    bool readable = false;
-    bool joc = false;              // every examined syncframe carries JOC
-    std::uint32_t sample_rate = 0;
-    std::uint32_t channels = 0;    // core 5.1 layout, i.e. 6 (including LFE)
+    int joc_config = -1;
     std::uint64_t frames = 0;      // E-AC-3 syncframes in the file
     double duration_seconds = 0.0;
     std::string detail;
@@ -144,15 +132,10 @@ FileProbe probe_file(const std::string& core_path, const std::string& path,
                      std::size_t max_scan_bytes = 0,
                      std::uint64_t start_offset = 0);
 
-// Decides whether the E-AC-3 track of a container file carries JOC, without
-// rendering anything: ffmpeg copies a short prefix of that track out (stream copy,
-// so the syncframes are the stored ones) and the same bitstream test is applied.
-// The verdict is cached per file, because the information and the decode pass would
-// otherwise each launch ffmpeg for it.
-bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg_path,
-                         const std::string& path,
-                         unsigned audio_index, bool* joc, std::string* detail,
-                         double* matroska_duration);
+// Probe the selected MP4 or Matroska track. Count short Matroska files
+// exactly because segment duration can include timestamps from other tracks.
+FileProbe probe_container(const std::string& core_path, const std::string& path,
+                          std::uint64_t track_id, bool matroska);
 
 // ---- forced int24 delivery ------------------------------------------------
 //

@@ -142,6 +142,7 @@ bool walk_boxes(const Window& file, std::uint64_t begin, std::uint64_t end,
 struct TrackInfo {
     bool audio = false;
     double duration = 0;
+    std::uint32_t id = 0;
     std::string format;
 };
 
@@ -211,7 +212,17 @@ bool scan_mdia(const Window& file, std::uint64_t begin, std::uint64_t end, Track
 bool scan_trak(const Window& file, std::uint64_t begin, std::uint64_t end, TrackInfo* info) {
     return walk_boxes(file, begin, end, 0, [&](const std::string& type, std::uint64_t payload,
                                                 std::uint64_t box_end, std::size_t) {
-        if (type == "mdia") scan_mdia(file, payload, box_end, info);
+        if (type == "tkhd") {
+            std::uint8_t version = 0;
+            if (payload < box_end && file.read(payload, &version, 1) && version <= 1) {
+                const unsigned offset = version ? 20 : 12;
+                std::uint8_t id[4];
+                if (box_end - payload >= offset + sizeof(id) &&
+                    file.read(payload + offset, id, sizeof(id))) info->id = be32(id);
+            }
+        } else if (type == "mdia") {
+            scan_mdia(file, payload, box_end, info);
+        }
         return true;
     });
 }
@@ -269,6 +280,7 @@ Result scan_mp4(const Window& file, std::size_t max_bytes) {
                                       if (is_audio_sample_entry(info.format)) {
                                           result.eac3 = true;
                                           result.audio_index = audio_seen;
+                                          result.track_id = info.id;
                                           if (info.duration > 0)
                                               result.duration_seconds = info.duration;
                                           result.codec = info.format;
@@ -429,7 +441,7 @@ Result scan_matroska(const Window& file, std::size_t max_bytes) {
                 }
                 case 0xAEu: {  // TrackEntry
                     // Read this track's type and codec.
-                    std::uint64_t track_type = 0;
+                    std::uint64_t track_type = 0, track_number = 0;
                     std::string codec;
                     EbmlReader inner{data.data(), payload_end, payload};
                     while (!inner.at_end()) {
@@ -446,7 +458,11 @@ Result scan_matroska(const Window& file, std::size_t max_bytes) {
                                           : (std::min<std::size_t>)(
                                                 payload_end,
                                                 child_payload + static_cast<std::size_t>(child_size));
-                        if (child_id == 0x83u && child_size >= 1) {  // TrackType
+                        if (child_end < child_payload) break;
+                        if (child_id == 0xD7u && child_size >= 1 && child_size <= 8) {  // TrackNumber
+                            for (auto j = child_payload; j < child_end; ++j)
+                                track_number = (track_number << 8) | data[j];
+                        } else if (child_id == 0x83u && child_end > child_payload) {  // TrackType
                             track_type = data[child_payload];
                         } else if (child_id == 0x86u) {  // CodecID
                             codec.assign(reinterpret_cast<const char*>(data.data() + child_payload),
@@ -459,6 +475,7 @@ Result scan_matroska(const Window& file, std::size_t max_bytes) {
                         if (codec == "A_EAC3") {
                             result.eac3 = true;
                             result.audio_index = audio_seen;
+                            result.track_id = track_number;
                             result.codec = codec;
                             found = true;
                         }

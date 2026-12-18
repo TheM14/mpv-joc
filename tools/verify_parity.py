@@ -47,7 +47,7 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument('--work', required=True, type=Path)
     parser.add_argument('--model', type=Path)
-    parser.add_argument('--ffmpeg', default='ffmpeg')
+    parser.add_argument('--ffmpeg', default='ffmpeg', help='FFmpeg executable for plugin PCM takeover')
     parser.add_argument('--layout', default='2.0')
     parser.add_argument('--pcm', action='store_true')
     parser.add_argument('--int24', action='store_true')
@@ -79,7 +79,9 @@ def main():
         cmd += ['--ad=joc', '--ao=pcm', '--audio-format=float', '--ao-pcm-file=' + str(wav)]
         cmd += ['--ad-joc-' + opt for opt in opts]
     else:
-        opts += ['attach=no', 'verbose=yes', 'ffmpeg=' + args.ffmpeg, 'log=' + log.as_posix()]
+        opts += ['attach=no', 'verbose=yes', 'log=' + log.as_posix()]
+        if args.pcm:
+            opts.append('ffmpeg=' + args.ffmpeg)
         cmd += ['--pause=yes', '--keep-open=yes', '--ao=null', '--script=' + str(args.plugin.resolve()),
                 '--script-opts=' + ','.join('joc-' + opt for opt in opts)]
     cmd.append(args.media.resolve(strict=True))
