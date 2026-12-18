@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Linux runner. Only dependency archives and the pre-mpv prefix may be cached.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+work=$root/build/arm64
+android=$work/android
+scripts=$android/buildscripts
+prefix=$scripts/prefix/arm64
+abi=arm64-v8a
+
+if [[ $1 == prepare ]]; then
+    python -I "$root/tools/deps.py" "$work" --android
+fi
+source "$scripts/include/depinfo.sh"
+ndk=$scripts/sdk/android-ndk-$v_ndk
+export GIT_CEILING_DIRECTORIES="$scripts/deps"
+case $1 in
+    prepare)
+        # Use the hosted runner's SDK and pre-accepted Android licenses.
+        sdkmanager --install "platforms;android-$v_sdk_platform" \
+            "build-tools;$v_sdk_build_tools" "ndk;$v_ndk_n"
+        mkdir -p "$scripts/sdk"
+        ln -s "$ANDROID_HOME" "$scripts/sdk/android-sdk-linux"
+        ln -s "$ANDROID_HOME/ndk/$v_ndk_n" "$ndk"
+        grep -F "$v_ndk_n" "$ndk/source.properties"
+        test -L "$android/app/src/main/jniLibs"
+        ;;
+    dependencies)
+        python -I "$root/tools/deps.py" "$work" --android-deps
+        cd "$scripts"
+        ./buildall.sh --arch arm64 --only-deps mpv
+        ;;
+    build)
+        deko=$(jq -r .dekophony "$work/paths.json")
+        cmake -S "$deko" -B "$work/deko-build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$work/deko-build/lib" \
+            -DDEKOPHONY_BUILD_TESTS=OFF -DDEKOPHONY_BUILD_DEVTOOLS=OFF
+        cmake --build "$work/deko-build" --target dekophony_core --parallel 4
+        cp -R "$deko/include/." "$prefix/include/"
+        cp "$work/deko-build/lib/"libdekophony_*.so "$prefix/lib/"
+        (cd "$scripts" && ./buildall.sh --arch arm64 -n mpv)
+        cd "$android"
+        export ANDROID_NDK_ROOT="$ndk"
+        PREFIX32="" PREFIX64="$prefix" PREFIX_X86="" PREFIX_X64="" \
+            "$ndk/ndk-build" -C app/src/main -j4
+        printf 'ndkVersion=%s\nndkRoot=%s\n' "$v_ndk_n" "$ndk" > ndk.properties
+        printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+        libs=app/src/main/libs/$abi
+        cp "$prefix/lib/"lib{mpv,avcodec,avdevice,avfilter,avformat,avutil,swresample,swscale}.so "$libs/"
+        cp "$work/deko-build/lib/"libdekophony_*.so "$libs/"
+        cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$libs/"
+        python -I "$root/tools/check_android.py" "$ndk" "$libs" --stage "$work/artifacts/native"
+        ./gradlew --no-daemon --stacktrace assembleAllstorageDebug
+        shopt -s nullglob
+        apks=(app/build/outputs/apk/allstorage/debug/*universal*debug.apk)
+        [[ ${#apks[@]} == 1 ]] || { echo "Expected one universal debug APK" >&2; exit 1; }
+        apk=${apks[0]}
+        "$ANDROID_HOME/build-tools/$v_sdk_build_tools/apksigner" verify "$apk"
+        python -I "$root/tools/check_android.py" "$ndk" "$apk" --stage "$work/artifacts/apk"
+        ;;
+    *) echo "Usage: bash fork/tools/android.sh prepare|dependencies|build" >&2; exit 2 ;;
+esac
