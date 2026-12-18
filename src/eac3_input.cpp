@@ -272,6 +272,7 @@ struct Eac3Input::Impl {
     std::unique_ptr<joc_bed, decltype(&joc_bed_destroy)> decoder{nullptr, joc_bed_destroy};
     std::uint64_t track_id = 0;
     int config = -1;
+    bool dialnorm = false;
     std::uint64_t limit = 0;
     std::uint64_t pushed = 0;
     std::vector<std::uint64_t> offsets;
@@ -317,7 +318,7 @@ struct Eac3Input::Impl {
         offset = 0;
         eof = finished = false;
         pushed = 0;
-        decoder.reset(joc_bed_create(config, false));
+        decoder.reset(joc_bed_create(config, dialnorm));
         if (!decoder) return fail(error, "cannot create native E-AC-3 decoder");
         if (track_id) {
             // Discard complete groups before pre-roll. An MP4 edit list must
@@ -350,12 +351,14 @@ bool Eac3Input::open(const std::string& path, const Settings& settings, std::str
     if (!input->file.open(path)) return fail(error, "cannot open the input file");
     input->track_id = settings.track_id;
     input->config = settings.joc_config;
+    input->dialnorm = settings.dialnorm;
     input->limit = settings.input_frame_limit;
     input->offsets.push_back(settings.stream_start_bytes);
     if (!input->restart(0, error, {})) return false;
     impl_ = std::move(input);
     joc_log::line("core: joc_dmx_config_idx=%d, native E-AC-3, track ID=%llu",
                   settings.joc_config, static_cast<unsigned long long>(settings.track_id));
+    if (settings.dialnorm) joc_log::line("bed: Dialnorm target -31 dBFS");
     return true;
 }
 

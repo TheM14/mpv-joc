@@ -67,6 +67,7 @@ const struct m_sub_options ad_joc_conf = {
     .opts = (const m_option_t[]) {
         {"binaural", OPT_BOOL(binaural)},
         {"pcm", OPT_BOOL(pcm)},
+        {"dialnorm", OPT_BOOL(dialnorm)},
         {"hrtf", OPT_STRING(hrtf), .flags = M_OPT_FILE},
         {"layout", OPT_STRING(layout), .flags = M_OPT_FILE},
         {"mode", OPT_CHOICE(binaural_mode,
@@ -84,6 +85,7 @@ const struct m_sub_options ad_joc_conf = {
     .defaults = &(const struct ad_joc_params){
         .binaural = true,
         .pcm = false,
+        .dialnorm = false,
         .int24 = false,
         .hrtf = "",
         .layout = "7.1",
@@ -98,6 +100,7 @@ const struct m_sub_options ad_joc_conf = {
 struct priv {
     struct mp_decoder public;
     struct joc_bed *bed;
+    bool dialnorm;
     int joc_config;
     dekophony_stream *stream;
     dekophony_stream_config cfg;
@@ -202,12 +205,14 @@ static bool push_bed(struct priv *p, const uint8_t *data, size_t bytes)
 static bool feed(struct priv *p, bool end_of_stream)
 {
     if (!p->bed) {
-        p->bed = joc_bed_create(p->joc_config, false);
+        p->bed = joc_bed_create(p->joc_config, p->dialnorm);
         if (!p->bed) {
             MP_ERR(p->public.f, "cannot create native E-AC-3 decoder\n");
             return false;
         }
         MP_VERBOSE(p->public.f, "bed: native E-AC-3, joc_dmx_config_idx=%d\n", p->joc_config);
+        if (p->dialnorm)
+            MP_VERBOSE(p->public.f, "bed: Dialnorm target -31 dBFS\n");
     }
     size_t offset = 0;
     while (offset < (size_t)p->carry_len) {
@@ -1014,6 +1019,7 @@ static struct mp_decoder *create(struct mp_filter *parent,
         }
     }
 
+    p->dialnorm = opts->dialnorm;
     if (!is_eac3) {
         const AVCodec *pcm_lavc = NULL;
         if (codec->lav_codecpar)
