@@ -17,7 +17,8 @@ export GIT_CEILING_DIRECTORIES="$scripts/deps"
 case $1 in
     prepare)
         # Use the hosted runner's SDK and pre-accepted Android licenses.
-        sdkmanager --install "platforms;android-$v_sdk_platform" \
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            --sdk_root="$ANDROID_HOME" --install "platforms;android-$v_sdk_platform" \
             "build-tools;$v_sdk_build_tools" "ndk;$v_ndk_n"
         mkdir -p "$scripts/sdk"
         ln -s "$ANDROID_HOME" "$scripts/sdk/android-sdk-linux"
