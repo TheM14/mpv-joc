@@ -1,22 +1,23 @@
 name: drift
 
-# Checks that the integration still applies to the latest mpv, so a broken
-# anchor is noticed before a release build is attempted.
 on:
   schedule:
     - cron: "0 3 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   latest-mpv:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - name: Clone latest mpv
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the locked patch and test the latest upstream separately
         run: |
-          git clone --depth 1 https://github.com/mpv-player/mpv.git mpv
-          git -C mpv log -1 --format='%h %cd %s' --date=short
-      - name: Apply ad_joc
-        run: |
-          cp fork/files/audio/decode/* mpv/audio/decode/
-          python3 fork/tools/apply_edits.py mpv
+          python3 -I tools/deps.py build/locked
+          python3 -I tools/deps.py build/drift --mpv-ref HEAD
+          git diff --exit-code -- deps.lock.json
