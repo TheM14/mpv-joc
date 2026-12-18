@@ -1,0 +1,62 @@
+# Try mpv-joc on Android
+
+[简体中文](android.md) · [Project overview](../../README.en.md) · [Native decoder](../README.en.md) · [Example configuration](../mpv.conf.example) · [Local build](#build)
+
+**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. CI has verified arm64 cross-compilation, JNI linking, the debug APK and its signature. Installation, real-time rendering performance, A/V sync and channel routing on a device remain untested.
+
+## Choose a download
+
+Open a successful [Android build](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) and choose a download under **Artifacts**.
+
+| Artifact | Intended use |
+|---|---|
+| `mpv-joc-android-apk-debug` | Extract and install the `allstorage` debug APK. Requires Android 11 (API 30) or newer and `arm64-v8a`. The `universal` file combines all ABIs built in this run, which currently means arm64 only. |
+| `mpv-ad-joc-android-arm64-v8a` | A complete set of native libraries for inspection or integration. The native target is API 23. The APK has the higher minimum version shown above. |
+
+The `allstorage` variant declares [all files access](https://developer.android.com/training/data-storage/manage-all-files). Grant access as needed in a test environment. The APK retains the upstream package name `is.xyz.mpv` and uses [Gradle debug signing](https://developer.android.com/studio/publish/app-signing). Certificates can differ between builds, and an installed copy of mpv-android may conflict. If the signatures differ, preserve your configuration and app data and use a separate test device.
+
+## First playback
+
+1. Open **Settings → Advanced → Edit mpv.conf** in the app. Save the three lines below and restart the app.
+2. Open a local movie or song known to contain E-AC-3 JOC and select the desired language in the audio track menu. This test uses 2.0 speakers and needs no model or separate FFmpeg executable.
+
+```ini
+ad=joc
+ad-joc-binaural=no
+ad-joc-layout=2.0
+```
+
+For headphones, replace the configuration above with the following. Supply your own model and change the example to a file path the app can read directly. If it cannot access the file, check storage permissions and the path. Look for a warning about falling back to the speaker layout.
+
+```ini
+ad=joc
+ad-joc-binaural=yes
+ad-joc-hrtf=/sdcard/Download/binaural.personalized_headphone
+```
+
+## Check the decoder
+
+On a device authorized for debugging, use [ADB logcat](https://developer.android.com/tools/logcat) to inspect startup and track changes. Add `msg-level=ad=v` to `mpv.conf` temporarily if necessary. Review logs for private file names and paths before sharing.
+
+```sh
+adb logcat mpv:V "*:S"
+```
+
+For the selected E-AC-3 track, look for `Opening decoder joc`, `renderer:` and an increasing `samples_out` count. A subsequent `carries no JOC metadata` indicates regular decoding. The warning `no usable HRTF found` means the decoder could not find a recognized model. See the [native decoder guide](../README.en.md).
+
+<a name="build"></a>
+
+## Build on Linux
+
+Follow the [CI setup steps](../../.github/workflows/build-android.yml) for host tools, JDK 17 and the locked Meson version. Activate a Python 3.12 virtual environment. Set `ANDROID_HOME` to an SDK with the required licenses accepted and `cmdline-tools/latest/bin/sdkmanager` installed. Start with a fresh checkout so the scripts can create `build/arm64/`. Run these commands from the repository root in order.
+
+```sh
+bash fork/tools/android.sh prepare
+bash fork/tools/android.sh dependencies
+bash fork/tools/android.sh build
+```
+
+- `prepare` verifies the [locked sources](../../deps.lock.json), patches a private build copy and prepares SDK 36, Build Tools 36.0.0 and NDK r30. `dependencies` fetches and builds native dependencies. CI caches the dependency directory before installing mpv or Dekophony.
+- `build` compiles Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and verifies the signature with `apksigner verify`. No release key is required.
+- The [native library check](../../tools/check_android.py) runs before packaging and again inside the APK. It checks AArch64 architecture, the expected 17 libraries and their dependencies. These include `libplayer.so`, `libmpv.so`, seven FFmpeg libraries, seven Dekophony libraries and `libc++_shared.so`.
+- Outputs are in `build/arm64/artifacts/native/` and `build/arm64/artifacts/apk/`. Each includes `build-info.json`. Review [third-party notices](../../THIRD_PARTY_NOTICES.md) before redistribution.

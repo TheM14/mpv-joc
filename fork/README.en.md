@@ -1,0 +1,58 @@
+# Native JOC decoder for mpv
+
+[简体中文](README.md) · [Installation and settings](../README.en.md#native) · [Example mpv.conf](mpv.conf.example) · [Android](docs/android.en.md) · [Build and test](#development)
+
+`ad_joc` is an audio decoder built into mpv and libmpv. It receives packets and timestamps from the selected track. mpv manages video, subtitles, track switching, filters and output devices. This makes it a good fit for multilingual movies and speaker systems that need explicit channel positions. It uses the bundled FFmpeg and Dekophony libraries in process, without an external decoder executable or a loopback server.
+
+## Select a track on Windows
+
+Download `mpv-ad-joc-windows` from a successful [Windows build](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) and extract the whole archive. If the second audio track carries JOC, try this in the player directory. Replace `--aid=2` with the ID shown by mpv. Omit it for a single audio track.
+
+```powershell
+.\mpv.com --no-config --ad=joc --aid=2 --ad-joc-binaural=no --ad-joc-layout=7.1 --audio-channels=auto --log-file=mpv-joc.log .\movie.mkv
+```
+
+- `ad=joc` enables the decoder. Remove it to restore mpv's default decoder selection. Keep `joc_mpv.dll` disabled in this player.
+- `ad-joc-layout` sets the render layout. `audio-channels=auto` asks mpv to prefer the original channel layout. Choose a [layout](../README.en.md#channels) your device accepts and check both `renderer:` and `AO:` in the log. Both speaker and headphone rendering can produce stereo.
+- For headphones, set `ad-joc-binaural=yes` and point `ad-joc-hrtf` at your Rosella model. Ordinary audio takeover defaults to off. See [settings](../README.en.md#options).
+
+## Decoding, fallback and seeking
+
+The [decoder](files/audio/decode/ad_joc.c) feeds the E-AC-3 bitstream and the corresponding decoded PCM to Dekophony's streaming API. It retains packets during probing and decides how to play the stream after 8 input frames, 16 buffered packets or an earlier end of stream. If it detects no JOC, it replays the retained packets in order to the regular decoder and forwards the end-of-stream signal. The log reports `carries no JOC metadata` on this path.
+
+With `ad-joc-pcm=yes`, other registered codecs use libavcodec for decoding and libswresample for conversion. The renderer treats the channels as fixed sound sources. At the end of the track, the decoder drains the pipeline and limits output to the valid input sample count. If a particular codec fails, try disabling takeover.
+
+Seeking clears queued packets, audio and timestamps and recreates the render stream. For ordinary audio, the first packet after a seek may be incomplete or damaged. The decoder prefers the timestamp of the first successfully decoded frame when available. The amount of audio available before the seek target depends on mpv's demuxer. Compare continuous playback from a common starting point to check PCM consistency.
+
+<a name="development"></a>
+
+## Development and builds
+
+Use the [Windows build environment](../README.en.md#build) at the repository root. The first command checks source preparation and patching. The second runs a full build and fallback test.
+
+```powershell
+.\fork\tools\build_fork.ps1 -SkipBuild
+.\fork\tools\build_fork.ps1
+```
+
+1. The [source preparation script](../tools/deps.py) verifies the archives and commits in the [lock file](../deps.lock.json). It patches a private copy under `build/windows/sources/`. See `paths.json` there for the source directories.
+2. The [patch script](tools/apply_edits.py) checks the insertion points for Meson, decoder selection and option registration, then copies the [C sources and headers](files/audio/decode/). Source preparation runs the patch twice and compares the trees. On an mpv upgrade, check the files and insertion points reported by any failures.
+3. MSVC x64 builds the plugin and Dekophony SDK. The native player uses a [private MSYS2 UCRT64 environment](../tools/ucrt64.py) with a dated package database and matching FFmpeg and x265 versions. Meson uses `-Ddekophony-dir` to select the headers and import library from the same SDK.
+4. The [Windows checks](../tools/windows.py) verify the ABI, exported symbols and DLL dependencies. They stage the player in `build/windows/artifacts/player/` and compare PCM from regular decoding, native fallback and plugin probing on a four-frame E-AC-3 file.
+
+**Development overrides.** Use `-MpvRef HEAD` to try upstream mpv or `-DekophonySource` for a local Dekophony checkout. These default to `build/development/` and stage binaries under `experimental/Release/`. Select another isolated directory with `-WorkDir`. The [drift workflow](../.github/workflows/drift.yml) checks the patch against the locked revision and upstream HEAD separately. It leaves the lock file alone and does not run playback tests.
+
+## Compare complete PCM recordings
+
+Start with a recording from the previous build of the same integration. Match the media, track, start position, model, layout and quantization settings. These examples assume the default track and 2.0 output. Substitute your media and baseline WAV paths.
+
+```powershell
+.\tools\verify_parity.ps1 -Native -MpvDir .\build\windows\artifacts\player -Media .\sample.mkv -Baseline .\native-AO.wav
+.\tools\verify_parity.ps1 -MpvDir .\stock-mpv -Media .\sample.mkv -Baseline .\plugin-HTTP.wav
+```
+
+`-Native` captures mpv's floating-point PCM output, which may include channel reordering or filtering. Plugin mode downloads the external WAV directly. Use `-Rosella` for the model and `-Int24` for quantization. The test tool requires a model with `-Pcm`. Keep a separate baseline for each command.
+
+The [comparison tool](../tools/compare_wav.py) checks format, channel mask, frame count and SHA-256 of the full PCM payload. For matching formats it reports the first differing byte, sample frame and channel. Device output, frames delivered by the decoder and the player's output recording are distinct measurement points.
+
+[Project license](../LICENSE) · [mpv license text](../LICENSE-mpv) · [Third-party notices](../THIRD_PARTY_NOTICES.md)

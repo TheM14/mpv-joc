@@ -1,116 +1,62 @@
-# Android：把 ad_joc 编进 libmpv.so 的可行性调研
+# 在 Android 上试用 mpv-joc
 
-结论：**可行**，arm64-v8a 是主路径。没有架构性障碍；工作量集中在把 `joc_core` 用 NDK 编出来、
-和把它随 APK 一起分发。
+[English](android.en.md) · [项目首页](../../README.md) · [原生解码器](../README.md) · [配置示例](../mpv.conf.example) · [本地构建](#build)
 
-## 现成的构建体系
+**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`。CI 已完成 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。尚未在 Android 设备上验证安装、实时渲染性能、音画同步或声道输出。
 
-`mpv-android/mpv-android` 的 `buildscripts/` 就是为这件事准备的：
+## 选择安装包
 
-- NDK（clang）交叉编译 ffmpeg、libass、libplacebo、luajit、mpv，目标 `android`，API 23；
-- mpv 用 meson + 生成的 crossfile：
+在 [Android 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) 中打开成功的运行，从 **Artifacts** 下载所需文件。
 
-  ```sh
-  meson setup build --cross-file "$prefix/crossfile.txt" --default-library shared \
-      -Dlibmpv=true -Dcplayer=false -D{lua,libcurl}=enabled
-  ninja -C build && DESTDIR="$prefix" ninja -C build install
-  ```
-
-- 产物是 `prefix/<arch>/lib/libmpv.so`，架构可选 `armv7l / arm64 / x86 / x86_64`；
-- 脚本只支持 Linux/macOS，GitHub Actions 的 ubuntu runner 正好合适。整个 ffmpeg+mpv 构建
-  约 30–60 分钟，可以缓存。
-
-## 我们的补丁落在哪里
-
-和 Windows 一样，只是多一个共享库：
-
-1. 在 mpv 源码树里跑 `tools/apply_edits.py`（纯 Python，与平台无关）；
-2. 用 NDK 的 CMake toolchain 编 `joc_core` → `libjoc_core.so`；
-3. meson 加 `-Djoc-core-dir=<prefix>/lib`；
-4. 运行时 `libjoc_core.so` 必须和 `libmpv.so` 一起进 APK 的 `jniLibs/<abi>/`，
-   这样 `libmpv.so` 的 `DT_NEEDED` 才能解析。
-
-## joc_core 的可移植性（源码层面）
-
-- CMake 已有 `aarch64` 分支和 `src/simd/kernels_intrin_neon.cpp`，`cpu_probe` 用
-  `getauxval(AT_HWCAP)` 探测；`JOC_SIMD=auto|scalar|neon` 可强制。
-- 平台相关代码都有 POSIX 分支（`fs_utf8.cpp`、`io/process.cpp` 里的 `#if defined(_WIN32) ... #else`）。
-- 依赖只有 `Threads::Threads`，没有 HDF5 之类的外部库。
-- 导出宏 `JOC_API` 在非 Windows 走 visibility，和 Android 默认的 `-fvisibility=hidden` 兼容。
-
-## 需要处理的点
-
-| 点 | 说明 |
+| 产物 | 用途 |
 |---|---|
-| armv7l | `JOC_ARCH` 只认 x86_64/x86_32/aarch64，armv7 会退回标量内核：能播，慢。首选 arm64 |
-| `std::filesystem` | NDK 的 libc++ 在 API 23 支持；core 里用到的地方（SOFA 缓存、task、io）需要实际编一遍确认 |
-| HRTF 路径 | Android 上 `exe_dir()` 为空，必须由 app 传 `--ad-joc-hrtf=/data/user/0/<pkg>/files/binaural.personalized_headphone` |
-| 缓存目录 | `mp_find_user_file(global, "cache", ...)` 在 Android 上可能拿不到 → 代码已自动退回内存缓存 |
-| 许可 | LGPL：动态链接 libmpv.so + libjoc_core.so 合规；发布需附对应源码/补丁 |
-| 未验证 | NDK 编 joc_core 的真实报错、NEON 内核在手机上的数值正确性、实时性能 |
+| `mpv-joc-android-apk-debug` | 解压后安装 `allstorage` 调试 APK。需要 Android 11（API 30）或更高版本和 `arm64-v8a`。文件名中的 `universal` 表示合并此次构建的 ABI，本次只编译 arm64。 |
+| `mpv-ad-joc-android-arm64-v8a` | 供开发者检查或集成的完整原生库集合。原生代码以 API 23 为目标，应用的最低版本由上行的 APK 决定。 |
 
-## 建议的落地顺序
+`allstorage` 变体声明了[所有文件访问权限](https://developer.android.com/training/data-storage/manage-all-files)。请在测试环境中按需授权。应用使用上游包名 `is.xyz.mpv` 和 [Gradle 调试签名](https://developer.android.com/studio/publish/app-signing)。不同构建的证书可能不同，已有的 mpv-android 也可能与该包冲突。遇到签名冲突时请先保留现有配置和应用数据，改用独立测试设备。
 
-1. CI 先只做 **arm64 的 joc_core 交叉编译**，产出 `libjoc_core.so`。这一步最快暴露平台问题。
-2. 再跑 mpv-android 的 buildscripts + 我们的 patch，产出 arm64 的 `libmpv.so`。
-3. CI 把 `libmpv.so`、`libjoc_core.so`、`libc++_shared.so` 放进 app 的
-   `jniLibs/arm64-v8a/`，再 `./gradlew assembleRelease` 打出可安装的 APK；在 mpv 的
-   配置文件里加 `--ad=joc --ad-joc-hrtf=...`，用 `adb logcat -s mpv` 验证开始渲染。
-4. 对拍：手机上把输出写成 WAV（`--ao=pcm`），拉回 PC 与 `joc_cli` 比较，确认 NEON 路径正确。
+## 首次播放
 
-## CI 产物
+1. 打开应用的 **设置 → 高级 → 编辑 mpv.conf**，写入下面三行，保存后重新启动应用。
+2. 打开本地已知包含 E-AC-3 JOC 的电影或音频，使用播放器的音轨菜单选择目标语言。首次测试用 2.0 扬声器，无需模型或独立的 FFmpeg 程序。
 
-`build-android.yml` 的 arm64 任务现在产出两类工件：
-
-- `mpv-ad-joc-android-arm64-v8a`：`libmpv.so`、`libjoc_core.so`、`libc++_shared.so`，
-  给已经自己编好的 mpv 用；
-- `mpv-joc-android-apk`：一个 `app-allstorage-universal-release.apk`，由 `assembleRelease`
-  打包并签名，直接可装。包里的 `libplayer.so` 由 `ndk-build` 现编（`app/src/main/jni`），
-  `libmpv.so` 和 ffmpeg 的 `libav*` / `libsw*` 一起放进 `libs/arm64-v8a/`；`ndk.properties`
-  让 AGP 用 NDK 的 strip 处理这些库。mpv-android 本身会出 `default` / `allstorage`
-  × `arm64-v8a` / `universal` 四个包，CI 只保留 allstorage 的 universal 版：权限最全，
-  ABI 拆包也不会让工件变多。
-
-APK 使用仓库 secret 里的固定 release keystore 签名。只要包名不变、签名相同，新 APK 就能
-直接覆盖安装，不需要先卸载。签名密钥丢失后无法再覆盖安装，必须卸载旧版，所以 keystore
-和密码要单独备份。
-
-### 固定签名的一次性设置
-
-在本机生成 release keystore（`keytool` 来自 JDK；建议 PKCS12）：
-
-```powershell
-keytool -genkeypair -v -storetype PKCS12 `
-  -keystore "$env:USERPROFILE\mpv-joc-release.jks" `
-  -alias mpv-joc -keyalg RSA -keysize 4096 -validity 10000
+```ini
+ad=joc
+ad-joc-binaural=no
+ad-joc-layout=2.0
 ```
 
-把 keystore 转成单行 Base64 并复制：
+使用耳机时，将上面的配置替换为下方内容。请把模型路径改成应用可直接读取的实际文件路径。模型由用户提供。无法读取时检查存储权限和路径，留意回退到扬声器布局的警告。
 
-```powershell
-[Convert]::ToBase64String(
-  [IO.File]::ReadAllBytes("$env:USERPROFILE\mpv-joc-release.jks")
-) | Set-Clipboard
+```ini
+ad=joc
+ad-joc-binaural=yes
+ad-joc-hrtf=/sdcard/Download/binaural.personalized_headphone
 ```
 
-在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 添加四个 secret：
+## 确认解码路径
 
-| Secret | 内容 |
-|---|---|
-| `ANDROID_KEYSTORE_BASE64` | 上面复制的 Base64 字符串 |
-| `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
-| `ANDROID_KEY_ALIAS` | `mpv-joc` |
-| `ANDROID_KEY_PASSWORD` | key 密码；PKCS12 通常与 keystore 密码相同 |
+在已授权调试的设备上可使用 [ADB 日志](https://developer.android.com/tools/logcat)观察启动和切轨。必要时在 `mpv.conf` 临时加入 `msg-level=ad=v`。日志可能含文件名和路径，分享前请检查。
 
-`build-android.yml` 在构建时把 Base64 解码到 `$RUNNER_TEMP`，用
-`-Pandroid.injected.signing.*` 交给 Gradle，构建结束后删除临时 keystore。secret
-缺失时任务会直接失败，不会退回临时 key。
+```sh
+adb logcat mpv:V "*:S"
+```
 
-APK 里仍是原版 mpv-android 界面，`--ad=joc`、`--ad-joc-hrtf=` 等参数要在应用能读到的
-`mpv.conf` 里给出，HRTF 文件也要放在应用可访问的目录。
+在所选 E-AC-3 轨道的日志中查找 `Opening decoder joc`、`renderer:` 和持续增加的 `samples_out`。若随后出现 `carries no JOC metadata`，则使用了常规解码。`no usable HRTF found` 表示没有找到可识别的模型。更多说明见[原生解码器](../README.md)。
 
-## 参考
+<a name="build"></a>
 
-- mpv-android 构建脚本：https://github.com/mpv-android/mpv-android/tree/master/buildscripts
-- 交叉编译用的 crossfile 由 `buildall.sh` 生成（`system = 'android'`，`cpu_family` 按架构）
-- 现成 libmpv Android 发行版可作对照：https://github.com/jarnedemeulemeester/libmpv-android
+## 在 Linux 上构建
+
+按 [CI 的环境准备步骤](../../.github/workflows/build-android.yml) 安装宿主工具、JDK 17 和锁定版本的 Meson。使用 Python 3.12 虚拟环境，将 `ANDROID_HOME` 指向已接受所需许可且包含 `cmdline-tools/latest/bin/sdkmanager` 的 SDK。请从新的工作目录开始，脚本会在仓库内创建 `build/arm64/`。在仓库根目录依次执行。
+
+```sh
+bash fork/tools/android.sh prepare
+bash fork/tools/android.sh dependencies
+bash fork/tools/android.sh build
+```
+
+- `prepare` 校验[锁定的源码](../../deps.lock.json)，在构建副本中应用补丁，并准备 SDK 36、Build Tools 36.0.0 和 NDK r30。`dependencies` 获取并构建原生依赖。CI 只缓存安装 mpv 与 Dekophony 之前的依赖目录。
+- `build` 构建 Dekophony、libmpv 和 JNI，执行 `assembleAllstorageDebug` 与 `apksigner verify`。无需发布密钥。
+- [原生库检查](../../tools/check_android.py)在打包前和 APK 内各执行一次，核对 AArch64 架构、17 个库及其依赖关系。包括 `libplayer.so`、`libmpv.so`、七个 FFmpeg 库、七个 Dekophony 库和 `libc++_shared.so`。
+- 输出位于 `build/arm64/artifacts/native/` 和 `build/arm64/artifacts/apk/`，两处分别包含 `build-info.json`。分发前请阅读[第三方声明](../../THIRD_PARTY_NOTICES.md)。
