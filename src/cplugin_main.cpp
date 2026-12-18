@@ -209,6 +209,7 @@ struct Plugin {
     // second time at file-loaded.
     std::string probed_path;
     bool probed_joc = false;
+    bool attach_attempted = false;
     std::string config_dir;
     // The file's own audio is muted (when the configuration asks for it) from
     // the first sample until the rendered track takes over, so the opening of a
@@ -352,6 +353,7 @@ struct Plugin {
         stop_stream();
         probed_path = path;
         probed_joc = false;
+        attach_attempted = false;
         if (!config.enabled) return false;
 
         joc_decode::Settings settings;
@@ -440,7 +442,8 @@ struct Plugin {
     // Adds the prepared stream as a selected audio track and lets the player's
     // own audio come back.
     void attach() {
-        if (!stream || current_path.empty()) return;
+        if (!stream || current_path.empty() || attach_attempted) return;
+        attach_attempted = true;
         if (!config.attach) {
             joc_log::line("attach: disabled (joc-attach=no); serving %s", url.c_str());
             restore_bed();
@@ -526,11 +529,23 @@ extern "C" __declspec(dllexport) int mpv_open_cplugin(mpv_handle* handle) {
                   static_cast<unsigned long>(mpv_client_api_version()),
                   plugin_directory().c_str());
     configure_output(handle, plugin.config);
+    // START_FILE runs concurrently with demuxer startup. Queue a barrier on the
+    // same client so short non-JOC files cannot finish while the probe has
+    // their original track muted. At on_preloaded the demuxer is available
+    // and mpv still honors audio-add selection before choosing default tracks.
+    if (plugin.config.enabled && plugin.config.mute_until_ready &&
+        mpv_hook_add(handle, 0, "on_preloaded", 50) < 0)
+        joc_log::line("plugin: cannot synchronize the startup probe");
 
     for (;;) {
         mpv_event* event = mpv_wait_event(handle, -1);
         if (event == nullptr) continue;
         switch (event->event_id) {
+            case MPV_EVENT_HOOK:
+                if (plugin.current_path == read_string_property(handle, "path"))
+                    plugin.attach();
+                mpv_hook_continue(handle, static_cast<mpv_event_hook*>(event->data)->id);
+                break;
             case MPV_EVENT_START_FILE: {
                 // The renderer starts here, while mpv is still opening the file,
                 // and the file's own audio is silenced first so the opening
@@ -538,7 +553,7 @@ extern "C" __declspec(dllexport) int mpv_open_cplugin(mpv_handle* handle) {
                 plugin.restore_bed();
                 const std::string path = read_string_property(handle, "path");
                 if (path.empty() || path.find("://") != std::string::npos) break;
-                if (Plugin::candidate(path)) plugin.suppress_bed();
+                if (plugin.config.enabled && Plugin::candidate(path)) plugin.suppress_bed();
                 if (!plugin.prepare(path)) plugin.restore_bed();
                 break;
             }
@@ -548,7 +563,7 @@ extern "C" __declspec(dllexport) int mpv_open_cplugin(mpv_handle* handle) {
                 if (plugin.current_path != path) {
                     // No start-file notification (a reload, for instance), or a
                     // file the probe rejected there.
-                    if (plugin.probed_path == path && !plugin.probed_joc) {
+                    if (plugin.probed_path == path && (!plugin.probed_joc || plugin.attach_attempted)) {
                         plugin.restore_bed();
                         break;
                     }
