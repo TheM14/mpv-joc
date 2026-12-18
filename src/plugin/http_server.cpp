@@ -102,14 +102,15 @@ bool HttpServer::start(HttpHandler handler, unsigned short* port, std::string* e
 }
 
 void HttpServer::stop() {
-    if (!running_) return;
-    running_ = false;
+    if (!running_.exchange(false)) return;
     const SOCKET listener = static_cast<SOCKET>(listener_);
-    listener_ = ~static_cast<std::uintptr_t>(0);
     closesocket(listener);
     if (thread_.joinable()) thread_.join();
-    // Connection threads end when their socket fails or the source is closed;
-    // joining them keeps the handler and the source alive until then.
+    listener_ = ~static_cast<std::uintptr_t>(0);
+    {
+        std::lock_guard<std::mutex> lock(clients_mutex_);
+        for (auto client : clients_) shutdown(static_cast<SOCKET>(client), SD_BOTH);
+    }
     for (std::thread& worker : workers_) {
         if (worker.joinable()) worker.join();
     }
@@ -130,7 +131,16 @@ void HttpServer::accept_loop() {
                    sizeof(timeout));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout),
                    sizeof(timeout));
-        workers_.emplace_back(&HttpServer::serve, this, static_cast<std::uintptr_t>(client));
+        {
+            std::lock_guard<std::mutex> lock(clients_mutex_);
+            clients_.insert(client);
+        }
+        workers_.emplace_back([this, client] {
+            serve(client);
+            std::lock_guard<std::mutex> lock(clients_mutex_);
+            clients_.erase(client);
+            closesocket(client);
+        });
     }
 }
 
@@ -141,12 +151,10 @@ void HttpServer::serve(std::uintptr_t client_value) {
     while (request.find("\r\n\r\n") == std::string::npos) {
         const int got = ::recv(client, buffer, sizeof(buffer), 0);
         if (got <= 0) {
-            closesocket(client);
             return;
         }
         request.append(buffer, static_cast<std::size_t>(got));
         if (request.size() > 16384) {
-            closesocket(client);
             return;
         }
     }
@@ -216,7 +224,6 @@ void HttpServer::serve(std::uintptr_t client_value) {
             send_all(client, response.body.data(), response.body.size());
         }
     }
-    closesocket(client);
 }
 
 }  // namespace joc_mpv

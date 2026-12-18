@@ -1,5 +1,8 @@
 #pragma once
 
+#include <atomic>
+#include <mutex>
+#include <set>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -60,7 +63,9 @@ private:
     std::uintptr_t listener_ = ~static_cast<std::uintptr_t>(0);
     std::thread thread_;
     std::vector<std::thread> workers_;
-    bool running_ = false;
+    std::mutex clients_mutex_;
+    std::set<std::uintptr_t> clients_;
+    std::atomic<bool> running_{false};
 };
 
 }  // namespace joc_mpv

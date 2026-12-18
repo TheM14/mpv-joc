@@ -213,6 +213,35 @@ std::string error_with_detail(const CoreApi& api, joc_error code) {
 // ---------------------------------------------------------------------------
 // ffmpeg child process producing the 5.1 core PCM on a pipe.
 // ---------------------------------------------------------------------------
+// Limit inheritance to this child's standard handles. A duplicate of another
+// pipe or an HTTP socket can keep a superseded request alive during a seek.
+bool spawn_ffmpeg(std::wstring& command, HANDLE input, HANDLE output, HANDLE log,
+                  PROCESS_INFORMATION* process) {
+    if (input == INVALID_HANDLE_VALUE || output == INVALID_HANDLE_VALUE) return false;
+    if (log == INVALID_HANDLE_VALUE) log = input;
+    STARTUPINFOEXW startup{};
+    startup.StartupInfo.cb = sizeof(startup);
+    startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    startup.StartupInfo.hStdInput = input;
+    startup.StartupInfo.hStdOutput = output;
+    startup.StartupInfo.hStdError = log;
+    SIZE_T size = 0;
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
+    std::vector<std::uint8_t> storage(size);
+    startup.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (!InitializeProcThreadAttributeList(startup.lpAttributeList, 1, 0, &size)) return false;
+    HANDLE handles[] = {input, output, log};
+    const auto count = log == output || log == input ? 2u : 3u;
+    const bool started =
+        UpdateProcThreadAttribute(startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                  handles, count * sizeof(HANDLE), nullptr, nullptr) &&
+        CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE,
+                       CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                       &startup.StartupInfo, process);
+    DeleteProcThreadAttributeList(startup.lpAttributeList);
+    return started;
+}
+
 class FfmpegPipe {
 public:
     ~FfmpegPipe() { stop(); }
@@ -251,19 +280,8 @@ public:
         command += L"\" ";
         command += output_arguments;
 
-        STARTUPINFOW startup{};
-        startup.cb = sizeof(startup);
-        startup.dwFlags = STARTF_USESTDHANDLES;
-        startup.hStdInput = null_input;
-        startup.hStdOutput = write_end;
-        startup.hStdError = (error_file != INVALID_HANDLE_VALUE) ? error_file : null_input;
-
         PROCESS_INFORMATION process{};
-        std::vector<wchar_t> mutable_command(command.begin(), command.end());
-        mutable_command.push_back(L'\0');
-        const BOOL created = CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr,
-                                            TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
-                                            &process);
+        const bool created = spawn_ffmpeg(command, null_input, write_end, error_file, &process);
         CloseHandle(write_end);
         if (null_input != INVALID_HANDLE_VALUE) CloseHandle(null_input);
         if (error_file != INVALID_HANDLE_VALUE) CloseHandle(error_file);
@@ -289,7 +307,8 @@ public:
         return got;
     }
 
-    void stop() {
+    bool stop() {
+        bool success = false;
         if (pipe_ != nullptr) {
             CloseHandle(pipe_);
             pipe_ = nullptr;
@@ -299,10 +318,15 @@ public:
             // finish rather than killing it, and only then let go.
             if (WaitForSingleObject(process_, 5000) == WAIT_TIMEOUT) {
                 TerminateProcess(process_, 1);
+                WaitForSingleObject(process_, 1000);
+            } else {
+                DWORD code = 0;
+                success = GetExitCodeProcess(process_, &code) && code == 0;
             }
             CloseHandle(process_);
             process_ = nullptr;
         }
+        return success;
     }
 
     bool finished() const { return pipe_ == nullptr; }
@@ -1594,18 +1618,8 @@ bool PcmEngine::start(const std::string& input_path, const Settings& settings,
     HANDLE log = CreateFileW(log_path.c_str(), GENERIC_WRITE,
                              FILE_SHARE_READ | FILE_SHARE_WRITE, &inheritable,
                              CREATE_ALWAYS, 0, nullptr);
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = null_input;
-    startup.hStdOutput = log;
-    startup.hStdError = (log != INVALID_HANDLE_VALUE) ? log : null_input;
     PROCESS_INFORMATION process{};
-    std::vector<wchar_t> mutable_command(command.begin(), command.end());
-    mutable_command.push_back(L'\0');
-    const BOOL created = CreateProcessW(nullptr, mutable_command.data(), nullptr, nullptr,
-                                        TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &startup,
-                                        &process);
+    const bool created = spawn_ffmpeg(command, null_input, log, log, &process);
     if (null_input != INVALID_HANDLE_VALUE) CloseHandle(null_input);
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
     if (created == FALSE) {
