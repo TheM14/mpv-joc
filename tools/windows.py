@@ -2,6 +2,7 @@
 import argparse
 import ctypes
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -115,14 +116,63 @@ def build_player(root, paths, info, libraries):
     smoke(root, output, bindir / 'ffmpeg.exe', system)
 
 
+def check_bed(player, elementary):
+    """Exercise the packet decoder without requiring licensed JOC test media."""
+    class Frame(ctypes.Structure):
+        _fields_ = [('data', ctypes.c_void_p), ('size', ctypes.c_size_t),
+                    ('pcm', ctypes.POINTER(ctypes.c_float)), ('channels', ctypes.c_uint),
+                    ('warning', ctypes.c_char_p)]
+
+    lib = ctypes.CDLL(str(player / 'mpv_joc_eac3.dll'))
+    lib.joc_bed_create.argtypes = [ctypes.c_int, ctypes.c_int]
+    lib.joc_bed_create.restype = ctypes.c_void_p
+    lib.joc_bed_destroy.argtypes = [ctypes.c_void_p]
+    lib.joc_bed_destroy.restype = None
+    lib.joc_bed_push.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_size_t]
+    lib.joc_bed_next.argtypes = [ctypes.c_void_p, ctypes.POINTER(Frame)]
+    # The synthetic 48 kHz CBR fixture has four equally sized 5.1 frames.
+    size = len(elementary) // 4
+    require(size and len(elementary) == size * 4, 'Unexpected test stream size')
+    packets = [elementary[i:i + size] for i in range(0, len(elementary), size)]
+
+    def energy(dialnorm):
+        decoder = lib.joc_bed_create(0, dialnorm)
+        require(decoder, 'Could not create the native E-AC-3 decoder')
+        total = 0.0
+        count = 0
+        try:
+            for packet in [*packets, None]:
+                require(lib.joc_bed_push(decoder, packet, size if packet else 0), 'Bed push failed')
+                frame = Frame()
+                while (rc := lib.joc_bed_next(decoder, ctypes.byref(frame))) > 0:
+                    require(count < 4 and frame.size == size and
+                            ctypes.string_at(frame.data, size) == packets[count], 'Unpaired metadata')
+                    require(frame.channels == 6 and not frame.warning, 'Invalid decoded bed')
+                    total += sum(x * x for x in frame.pcm[:1536 * frame.channels])
+                    count += 1
+                require(rc == 0, 'Native E-AC-3 decode failed')
+            require(count == 4 and total > 0, 'Missing carrier frame at EOF')
+            return total
+        finally:
+            lib.joc_bed_destroy(decoder)
+
+    change = 10 * math.log10(energy(True) / energy(False))
+    require(abs(change + 11) < 0.001, f'Unexpected Dialnorm change: {change} dB')
+    print('Native 5.1 frame pairing, drain and Dialnorm passed')
+
+
 def smoke(root, player, ffmpeg, system):
     # A four-frame non-JOC stream used to lose pending packets and EOF while
     # switching to ad_lavc. Check both the child decoder and the plugin probe.
     with tempfile.TemporaryDirectory(dir=root) as tmp:
         tmp = Path(tmp)
         media = tmp / 'plain.mp4'
+        # Use a non-neutral dialogue level so a leaked JOC setting would change fallback PCM.
         run(ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'sine=sample_rate=48000', '-ac', '6',
-            '-frames:a', '4', '-c:a', 'eac3', media, timeout=30)
+            '-frames:a', '4', '-c:a', 'eac3', '-b:a', '640k', '-dialnorm', '-20', media, timeout=30)
+        elementary = subprocess.check_output(
+            [ffmpeg, '-v', 'error', '-i', media, '-c:a', 'copy', '-f', 'eac3', '-'], timeout=30)
+        check_bed(player, elementary)
         os.environ['PATH'] = os.pathsep.join(map(str, [system / 'System32', system]))
         # mpv formats every choice default here, including options playback never queries.
         options = subprocess.check_output(
@@ -130,11 +180,16 @@ def smoke(root, player, ffmpeg, system):
             cwd=tmp, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)
         require(re.search(rb'--ad-joc-rosella-filterbank\s+.*\(default: (?:1|public)\)', options),
                 'Expected the public Rosella filterbank as the ad_joc default')
+        require(re.search(rb'--ad-joc-dialnorm\s+Flag \(default: no\)', options),
+                'Expected JOC Dialnorm to default to off')
         plugin = player.parent / 'cplugin/scripts/joc_mpv.dll'
         log = tmp / 'plugin.log'
-        for mode, args in [('ref', []), ('native', ['--ad=joc', '--ad-joc-binaural=no']),
-                           ('plugin', ['--script=' + str(plugin),
-                            f'--script-opts=joc-log={log.as_posix()},joc-ffmpeg={ffmpeg.as_posix()}'])]:
+        plugin_opts = f'joc-dialnorm=yes,joc-pcm=yes,joc-log={log.as_posix()}'
+        for mode, args in [
+            ('ref', []),
+            ('native', ['--ad=joc', '--ad-joc-binaural=no', '--ad-joc-pcm=yes', '--ad-joc-dialnorm=yes']),
+            ('plugin', ['--script=' + str(plugin), '--script-opts=' + plugin_opts]),
+        ]:
             run(player / 'mpv.exe', '--no-config', '--no-load-scripts', '--vo=null',
                 '--no-terminal', '--no-ytdl', '--no-osc',
                 '--ao=pcm', '--audio-format=float', '--ao-pcm-file=' + mode + '.wav',
@@ -145,7 +200,10 @@ def smoke(root, player, ffmpeg, system):
                 'Native decoder did not replay the non-JOC packets')
         for mode in ('native', 'plugin'):
             require(compare(tmp / (mode + '.wav'), tmp / 'ref.wav'), f'{mode} fallback changed')
-        require('not JOC' in log.read_text(errors='replace'), 'Plugin did not probe the track')
+        plugin_log = log.read_text(errors='replace')
+        require('is not JOC (no JOC metadata)' in plugin_log and 'takeover' not in plugin_log,
+                'Plugin did not leave plain E-AC-3 with mpv')
+        require('unknown option joc-dialnorm' not in plugin_log, 'Plugin did not recognize joc-dialnorm')
         print('Four-frame fallback and cplugin probe passed')
 
 

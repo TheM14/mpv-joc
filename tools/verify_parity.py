@@ -51,6 +51,7 @@ def main():
     parser.add_argument('--layout', default='2.0')
     parser.add_argument('--pcm', action='store_true')
     parser.add_argument('--int24', action='store_true')
+    parser.add_argument('--dialnorm', action='store_true', help='Apply JOC Dialnorm at -31 dBFS')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--native', action='store_true')
     mode.add_argument('--plugin', type=Path)
@@ -75,6 +76,8 @@ def main():
         opts.append('int24=yes')
     if args.pcm:
         opts.append('pcm=yes')
+    if args.dialnorm:
+        opts.append('dialnorm=yes')
     if args.native:
         cmd += ['--ad=joc', '--ao=pcm', '--audio-format=float', '--ao-pcm-file=' + str(wav)]
         cmd += ['--ad-joc-' + opt for opt in opts]
