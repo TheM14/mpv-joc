@@ -1,45 +1,64 @@
-# Third-party notices / 第三方通知
+# 第三方声明 / Third-party notices
 
-本仓库是 mpv 与 JustOneCacophony 渲染内核之间的一层前端。它自己不含 DSP 实现，也不分发
-HRTF 数据；下面列出随仓库分发的代码与头文件的来源。
+[简体中文](README.md) · [English](README.en.md) · [依赖版本 / Dependency lock](deps.lock.json)
 
-## 渲染内核（运行期依赖）
+mpv-joc 的宿主适配、构建脚本与文档采用 [MIT](LICENSE)，Copyright (c) 2026 TheM14。`src/` 中的容器扫描、解码适配、日志和 Windows 路径处理，以及两条路径共用的帧分组代码，沿用了 TheM14 以 MIT 许可发布的[早期前端代码](https://github.com/TheM14/mpv-joc/tree/126e2cd233248dad282660bb397aae9f5ed20402)。下列第三方组件保留各自的许可。
 
-本仓库自身为 MIT（`LICENSE`）；`fork/` 编译进 mpv 后，最终二进制随 mpv 的许可（`LICENSE-mpv`）。
+The mpv-joc host integrations, build scripts and documentation use the [MIT license](LICENSE), Copyright (c) 2026 TheM14. Container scanning, decoding support, logging, Windows path handling and shared frame grouping derive from TheM14's MIT-licensed frontend work. Each dependency retains its own license.
 
-`joc_core.dll` 由 [JustOneCacophonyCXX](https://github.com/TheM14/JustOneCacophony) 的 `joc_core` 目标构建
-（MIT，Copyright (c) 2026 TheM14）。本仓库不分发该二进制，`tools/build.ps1` 从给定的
-检出构建并放到插件旁边，`tools/install.ps1` 复制它。JOC 码流解析、双耳/扬声器渲染、
-HRTF 编译与 SIMD 派发全部在它里面，插件只调用 `joc_stream.h` 的 push/pull 接口。
+## Dekophony
 
-## 解码引擎（源码副本）
+[Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.0.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.0.0/THIRD_PARTY_NOTICES.md)
 
-`src/joc_decode.{h,cpp}`、`src/container_scan.{h,cpp}`、`src/eac3_scan.{h,cpp}`、
-`src/log.{h,cpp}`、`src/win_path.h` 取自上游项目的前端代码（JustOneCacophony，MIT，
-Copyright (c) 2026 TheM14）。它们是渲染与解析部分：码流遍历、容器探测、
-ffmpeg 取核心 PCM、跳转与双耳尾音截断。为在 mpv 里复用，只改了两处：
+Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。编译时使用同一提交的公共头文件。JOC 重建、Rosella 双耳渲染、扬声器渲染所用的标准与表格来源见上游声明。
 
-* `joc_decode.cpp` 的 `load_api()` 从"链接进同一个二进制"改为按路径
-  `LoadLibraryExW` 加载 `joc_core.dll` 并解析 `joc_stream_*` 导出；
-* `joc_decode.h` 的 `Settings` 增加 `core_path`（内核 DLL 的显式路径）；
-* `stderr_path_for()` 在设置了 `JOC_LOG` 时把 ffmpeg 诊断放到日志同目录（插件把它指向
-  mpv 的配置目录，避免往 `scripts\\` 里写文件）。
+The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The public headers come from the same revision. The upstream notices cover the standards and tables used by JOC reconstruction and the renderers.
 
-## 公共头文件
+## mpv 与客户端接口 / mpv and its client API
 
-`third_party/joc/include/{joc_core.h,joc_stream.h,joc_version.h}` 是
-JustOneCacophonyCXX 公开 C ABI 的逐字节副本（MIT），供插件与内核按同一 ABI 编译。
-`tools/verify_kernel.ps1` 用 SHA-256 校验它们与源检出一致。
+- [mpv v0.42.0 Copyright](https://github.com/mpv-player/mpv/blob/v0.42.0/Copyright) · [LICENSE.GPL](https://github.com/mpv-player/mpv/blob/v0.42.0/LICENSE.GPL) · [LICENSE.LGPL](https://github.com/mpv-player/mpv/blob/v0.42.0/LICENSE.LGPL) · [本仓库的 LGPL 2.1 文本 / Local LGPL 2.1 text](LICENSE-mpv)
+- [mpv/client.h](https://github.com/mpv-player/mpv/blob/v0.42.0/include/mpv/client.h) · ISC · Copyright (C) 2017 the mpv developers
+- [下游改动 / Downstream edits](fork/tools/apply_edits.py) · [解码器 / Decoder](fork/files/audio/decode/)
 
-`third_party/mpv/client.h` 是 mpv 的 client API 头（ISC，Copyright (c) 2017 the mpv
-developers），定义 `MPV_CPLUGIN_DYNAMIC_SYM` 的动态符号表；没有它插件无法在 Windows 上
-找到宿主导出的 `mpv_*` 符号。
+插件使用客户端 API，宿主 mpv 由用户提供。原生构建把解码器编入 mpv 或 libmpv。mpv 默认采用 GPL-2.0-or-later。这里的原生构建以 `-Dgpl=false` 排除 mpv 中仅按 GPL 许可的源文件。mpv 关于 LGPL-2.1-or-later 构建的条件见其 Copyright 文件。该选项只控制 mpv 自身的代码选择。
 
-## HRTF 数据
+The plugin uses the client API with a user-supplied player. Native builds compile the decoder into mpv or libmpv. mpv defaults to GPL-2.0-or-later. These builds use `-Dgpl=false` to exclude GPL-only mpv sources. The mpv Copyright file describes the conditions for an LGPL-2.1-or-later build. This switch governs source selection within mpv only.
 
-SOFA 测量集与 Rosella `.personalized_headphone` 模型由使用插件的人自行提供，不在本仓库中，
-且已写入 `.gitignore`。数据集的许可与再分发条件跟数据一起走，本仓库不做转授。
+## FFmpeg
 
-## 专利说明
+[FFmpeg 许可说明 / Licensing](https://ffmpeg.org/legal.html) · [FFmpeg n9.0.2 LICENSE.md](https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/LICENSE.md) · [GPL v3](https://github.com/FFmpeg/FFmpeg/blob/n9.0.2/COPYING.GPLv3)
 
-标准可公开获取不等于获准实施相关专利。
+| 使用位置 / Integration | 来源与构建配置 / Source and build configuration |
+|---|---|
+| Windows cplugin | 用户提供独立的 `ffmpeg.exe`，适用该构建的许可。The user supplies the executable under its own build's terms. |
+| Windows mpv / libmpv | [MSYS2 UCRT64 FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) `9.0.2-4` · GPL-3.0-or-later |
+| Android | [mpv-android FFmpeg build script](https://github.com/mpv-android/mpv-android/blob/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47/buildscripts/scripts/ffmpeg.sh) · `n9.0.2` · `--enable-gpl --enable-version3` · GPL-3.0-or-later |
+
+两个原生构建均随附启用 GPL 组件的 FFmpeg 库。再分发时需单独核对 FFmpeg 及其依赖的许可和对应源码，不能仅根据 mpv 的配置判断整包许可。
+
+Both native builds bundle FFmpeg libraries with GPL components enabled. Review the FFmpeg build, its dependencies and their corresponding sources separately when redistributing a package.
+
+## 其他运行依赖 / Other runtime dependencies
+
+**Windows** · [DLL 收集脚本 / DLL collection](tools/windows.py) · [MSYS2 软件包 / MSYS2 packages](https://packages.msys2.org/packages/)
+
+播放器还包含 libass、libplacebo、LuaJIT、x264、x265、GCC 运行库等。`build-info.json` 中的 `files` 列出实际随附的文件，`ucrt64_packages` 记录构建环境中安装的包版本。核对时请按随附文件查找对应的软件包及其许可。
+
+The player also bundles libass, libplacebo, LuaJIT, x264, x265 and GCC runtime libraries, among others. In `build-info.json`, `files` lists the files shipped and `ucrt64_packages` records installed build packages. Match each shipped file to the corresponding package and upstream license.
+**Android** · [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) · [MIT](https://github.com/mpv-android/mpv-android/blob/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47/LICENSE) · Copyright (c) 2016 Ilya Zhuravlev, Copyright (c) 2016 sfan5
+
+应用界面和 JNI 代码来自 mpv-android。APK 还包含原生依赖和 NDK 的 C++ 运行库。请核对[原生构建脚本](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47/buildscripts)、[应用依赖](https://github.com/mpv-android/mpv-android/blob/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47/app/build.gradle)和对应 NDK 版本的 `NOTICE` 与 `NOTICE.toolchain`。
+
+The app interface and JNI code come from mpv-android. The APK includes native dependencies and the [NDK C++ runtime](https://developer.android.com/ndk/guides/cpp-support). Check the native build scripts and app dependencies linked above, along with `NOTICE` and `NOTICE.toolchain` from the matching NDK.
+
+## 再分发 / Redistribution
+
+当前 Actions 产物用于构建验证。再分发前请按实际文件和构建选项复核许可、版权声明、补丁、对应源码和构建材料。构建清单只记录来源和校验信息。
+
+Current Actions artifacts are for testing. Before redistribution, review the actual files and build options, applicable licenses and notices, patches, corresponding sources and build materials. The manifests record provenance and checksums.
+
+## 模型与专利 / Models and patents
+
+Rosella `.personalized_headphone` 模型由用户提供，不随仓库或构建产物分发，适用各自的使用条件。项目许可不代表获得第三方专利授权。
+
+Users supply their own Rosella `.personalized_headphone` models under the applicable terms. The repository and build artifacts omit these files. The project license does not grant third-party patent rights.
