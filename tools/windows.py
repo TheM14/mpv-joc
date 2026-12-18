@@ -1,13 +1,23 @@
-"""Check the Dekophony SDK and stage the Windows cplugin runtime."""
+"""Build the native player, check the SDK and stage only Windows runtime files."""
 import argparse
 import ctypes
 import json
+import os
 from pathlib import Path
+import re
 import shutil
+import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).parent))
 from deps import LOCK, sha
+from compare_wav import compare
+from ucrt64 import provision
+
+
+def run(*cmd, **kwargs):
+    subprocess.run(cmd, check=True, **kwargs)
 
 
 def require(condition, message):
@@ -60,6 +70,78 @@ def stage(folder, entries, info):
     record.write_text(json.dumps(dict(info, files=files), indent=2) + '\n')
 
 
+def imports(programs, bindir):
+    system = Path(os.environ['SystemRoot']) / 'System32'
+    queue = list(programs)
+    seen = {p.name.lower() for p in programs}
+    for exe in queue:
+        data = subprocess.check_output([bindir / 'objdump.exe', '-p', exe])
+        names = set(re.findall(rb'DLL Name:\s*([^\r\n]+)', data))
+        for raw in sorted(names):
+            name = raw.decode().strip().lower()
+            if name in seen or name.startswith(('api-ms-', 'ext-ms-')):
+                continue
+            seen.add(name)
+            if (bindir / name).is_file():
+                queue.append(bindir / name)
+            else:
+                require((system / name).is_file(), f'Missing {name} required by {exe.name}')
+    return queue
+
+
+def build_player(root, paths, info, libraries):
+    prefix, packages = provision(root)
+    bindir = prefix / 'bin'
+    # Keep unrelated compilers, codecs and pkg-config files out of the build.
+    system = Path(os.environ['SystemRoot'])
+    os.environ.update(PATH=os.pathsep.join(map(str, [
+        bindir, system / 'System32', system, prefix.parent / 'usr/bin'])),
+        CC='gcc', CXX='g++', MSYSTEM='UCRT64', PKG_CONFIG_PATH=str(prefix / 'lib/pkgconfig'),
+        GIT_CEILING_DIRECTORIES=str(root / 'sources'))
+    for key in ('PKG_CONFIG_LIBDIR', 'CFLAGS', 'CXXFLAGS', 'LDFLAGS', 'CPATH', 'LIBRARY_PATH'):
+        os.environ.pop(key, None)
+    work = root / ('native-' + info['mpv']['tree'][:12] + '-' + prefix.parent.name)
+    sdk = (root / 'sdk/Release').as_posix()
+    options = ['--buildtype=release', '-Dgpl=false', '-Dlua=luajit', '--wrap-mode=nodownload']
+    args = ['--reconfigure'] if (work / 'meson-private/coredata.dat').exists() else []
+    run(bindir / 'meson.exe', 'setup', *args, work, paths['mpv'], *options, '-Ddekophony-dir=' + sdk)
+    targets = ('mpv.exe', 'mpv.com', 'libmpv-2.dll')
+    run(bindir / 'ninja.exe', '-C', work, *targets)
+    files = imports([work / name for name in targets] + libraries, bindir)
+    info.update(msys2=LOCK['ucrt64']['msys2'], ucrt64_packages=packages, meson_options=options)
+    output = root / artifact_dir(info) / 'player'
+    stage(output, [(p, p.name) for p in files], info)
+    smoke(root, output, bindir / 'ffmpeg.exe', system)
+
+
+def smoke(root, player, ffmpeg, system):
+    # A four-frame non-JOC stream used to lose pending packets and EOF while
+    # switching to ad_lavc. Check both the child decoder and the plugin probe.
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        tmp = Path(tmp)
+        media = tmp / 'plain.mp4'
+        run(ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'sine=sample_rate=48000', '-ac', '6',
+            '-frames:a', '4', '-c:a', 'eac3', media, timeout=30)
+        os.environ['PATH'] = os.pathsep.join(map(str, [system / 'System32', system]))
+        plugin = player.parent / 'cplugin/scripts/joc_mpv.dll'
+        log = tmp / 'plugin.log'
+        for mode, args in [('ref', []), ('native', ['--ad=joc', '--ad-joc-binaural=no']),
+                           ('plugin', ['--script=' + str(plugin),
+                            f'--script-opts=joc-log={log.as_posix()},joc-ffmpeg={ffmpeg.as_posix()}'])]:
+            run(player / 'mpv.exe', '--no-config', '--no-load-scripts', '--vo=null',
+                '--no-terminal', '--no-ytdl', '--no-osc',
+                '--ao=pcm', '--audio-format=float', '--ao-pcm-file=' + mode + '.wav',
+                '--no-resume-playback', '--log-file=' + mode + '.log', *args, media, cwd=tmp, timeout=30,
+                stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+        require((tmp / 'ref.wav').stat().st_size > 1000, 'Empty PCM output')
+        require('carries no JOC metadata' in (tmp / 'native.log').read_text(errors='replace'),
+                'Native decoder did not replay the non-JOC packets')
+        for mode in ('native', 'plugin'):
+            require(compare(tmp / (mode + '.wav'), tmp / 'ref.wav'), f'{mode} fallback changed')
+        require('not JOC' in log.read_text(errors='replace'), 'Plugin did not probe the track')
+        print('Four-frame fallback and cplugin probe passed')
+
+
 def artifact_dir(info):
     cfg = info['runtime']['configuration']
     return Path('experimental') / cfg if info['development'] or cfg != 'Release' else Path('artifacts')
@@ -69,6 +151,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('build', type=Path)
     parser.add_argument('--configuration', default='Release')
+    parser.add_argument('--player', action='store_true')
     args = parser.parse_args()
     root = args.build.resolve()
     paths = json.loads((root / 'sources/paths.json').read_text())
@@ -76,6 +159,9 @@ def main():
     libraries, plugin = verify_sdk(root, args.configuration, paths, info)
     stage(root / artifact_dir(info) / 'cplugin',
           [(p, p.name) for p in libraries] + [(plugin, 'scripts/joc_mpv.dll')], info)
+    if args.player:
+        require(args.configuration == 'Release', 'Player builds require Release SDK')
+        build_player(root, paths, info, libraries)
 
 
 if __name__ == '__main__':

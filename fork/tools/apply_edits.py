@@ -10,14 +10,18 @@ import os
 import sys
 from pathlib import Path
 
-MESON_OPTION = ("option('joc-core-dir', type: 'string', value: '', "
-                "description: 'Directory holding joc_core.lib: builds the E-AC-3 JOC decoder (ad_joc)')")
+MESON_OPTION = ("option('dekophony-dir', type: 'string', value: '', "
+                "description: 'Dekophony SDK prefix for ad_joc')")
 
-MESON_BLOCK = """# E-AC-3 JOC decoder (ad_joc): links the JustOneCacophony rendering core.
-joc_core_dir = get_option('joc-core-dir')
-if joc_core_dir != ''
-    joc_core = cc.find_library('joc_core', dirs: [joc_core_dir], required: true)
-    dependencies += joc_core
+MESON_BLOCK = """# Link only the library from the same SDK as the public headers.
+deko_dir = get_option('dekophony-dir')
+if deko_dir != ''
+    deko_lib = deko_dir / 'lib' / (host_machine.system() == 'windows' ? 'dekophony_core.lib' : 'libdekophony_core.so')
+    if not import('fs').is_file(deko_lib)
+        error('Missing Dekophony library: ' + deko_lib)
+    endif
+    dependencies += declare_dependency(include_directories: include_directories(deko_dir / 'include'),
+                                       link_args: [deko_lib])
     sources += files('audio/decode/ad_joc.c', 'audio/decode/joc_eac3.c')
     joc_enabled = 1
 else
@@ -39,7 +43,7 @@ WRAPPER_HELPER = """static bool decoder_name_listed(const char *list, const char
 }"""
 
 WRAPPER_BLOCK = """#if HAVE_JOC
-        /* E-AC-3 JOC through the JustOneCacophony core: --ad=joc renders the
+        /* E-AC-3 JOC through the Dekophony core: --ad=joc renders the
          * objects (binaural or a speaker layout) instead of letting FFmpeg
          * downmix.  Opt-in, so default playback is untouched. */
         bool joc_pcm = false;
@@ -181,8 +185,7 @@ def main():
               "    struct ad_joc_params *ad_joc_params;", "ad_lavc field")
 
     overlay = Path(__file__).resolve().parents[1] / "files/audio/decode"
-    for name in ("ad_joc.c", "ad_joc.h", "joc_eac3.c", "joc_eac3.h",
-                 "joc_core.h", "joc_stream.h", "joc_version.h"):
+    for name in ("ad_joc.c", "ad_joc.h", "joc_eac3.c", "joc_eac3.h"):
         rel = "audio/decode/" + name
         if (Path(root) / rel).exists():
             tree.read(rel)

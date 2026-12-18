@@ -8,11 +8,11 @@
 
 /*
  * ad_joc.c — mpv audio decoder for E-AC-3 JOC, rendered by the
- * JustOneCacophony core (joc_core.dll).
+ * Dekophony core (dekophony_core.dll).
  *
  * Opt in with --ad=joc.  The demuxer hands us E-AC-3 access units; we decode
  * the bed with libavcodec (drc off, as the reference frontends do), and push
- * each whole audio frame plus its bed PCM into joc_stream.  What comes back is
+ * each whole audio frame plus its bed PCM into dekophony_stream.  What comes back is
  * the object-audio rendering (binaural or a speaker layout) as ordinary float
  * PCM, so mpv's resampler, filters, A/V sync and audio output apply unchanged.
  *
@@ -59,7 +59,7 @@
 
 #include "audio/decode/ad_joc.h"
 #include "audio/decode/joc_eac3.h"
-#include "audio/decode/joc_stream.h"
+#include <dekophony_stream.h>
 
 #define OPT_BASE_STRUCT struct ad_joc_params
 
@@ -91,7 +91,6 @@ const struct m_sub_options ad_joc_conf = {
     },
 };
 
-#define JOC_FRAME_SAMPLES 1536
 #define PULL_BLOCK 4096
 
 struct priv {
@@ -99,8 +98,8 @@ struct priv {
     AVCodecContext *avctx;
     AVFrame *avframe;
     AVPacket *avpkt;
-    joc_stream *stream;
-    joc_stream_config cfg;
+    dekophony_stream *stream;
+    dekophony_stream_config cfg;
     int out_channels;
     bool pcm;
     AVCodecContext *pcm_avctx;
@@ -196,16 +195,23 @@ static void push_bed(struct priv *p, const uint8_t *data, int bytes)
                 p->bed[(size_t)s * channels + c] = plane[s];
             }
         }
-        joc_stream_buffer in;
+        dekophony_stream_buffer in;
         memset(&in, 0, sizeof(in));
         in.struct_size = sizeof(in);
-        in.struct_version = 1;
-        in.kind = JOC_STREAM_IN_CORE_PCM;
+        in.struct_version = DEKOPHONY_ABI_VERSION;
+        in.kind = DEKOPHONY_STREAM_IN_CORE_PCM;
         in.channels = (uint32_t)channels;
         in.sample_rate = 48000;
         in.sample_count = (uint32_t)samples;
         in.pcm = p->bed;
-        joc_stream_push(p->stream, &in, NULL, NULL);
+        uint32_t consumed = 0;
+        if (dekophony_stream_push(p->stream, &in, &consumed, NULL) != DEKOPHONY_OK ||
+            consumed != in.sample_count) {
+            MP_ERR(p->public.f, "renderer rejected the bed: %s\n", dekophony_last_error_detail());
+            mp_filter_internal_mark_failed(p->public.f);
+            av_frame_unref(p->avframe);
+            return;
+        }
         av_frame_unref(p->avframe);
     }
 }
@@ -219,18 +225,20 @@ static void feed(struct priv *p, int end_of_stream)
                                                   end_of_stream);
         if (bytes == 0 || (int)bytes > p->carry_len)
             break;
-        joc_stream_buffer in;
+        dekophony_stream_buffer in;
         memset(&in, 0, sizeof(in));
         in.struct_size = sizeof(in);
-        in.struct_version = 1;
-        in.kind = JOC_STREAM_IN_EAC3;
+        in.struct_version = DEKOPHONY_ABI_VERSION;
+        in.kind = DEKOPHONY_STREAM_IN_EAC3;
         in.bytes = p->carry;
         in.byte_count = (uint32_t)bytes;
         uint32_t consumed = 0;
-        if (joc_stream_push(p->stream, &in, NULL, &consumed) != JOC_OK) {
+        if (dekophony_stream_push(p->stream, &in, NULL, &consumed) != DEKOPHONY_OK ||
+            consumed != in.byte_count) {
             MP_ERR(p->public.f, "renderer refused an E-AC-3 frame (%zu bytes): %s\n",
-                   bytes, joc_last_error_detail());
-            break;
+                   bytes, dekophony_last_error_detail());
+            mp_filter_internal_mark_failed(p->public.f);
+            return;
         }
         p->frames_in++;
         push_bed(p, p->carry, (int)bytes);
@@ -262,26 +270,26 @@ static bool emit(struct mp_filter *f)
         return false;
     }
 
-    joc_stream_buffer out;
+    dekophony_stream_buffer out;
     memset(&out, 0, sizeof(out));
     out.struct_size = sizeof(out);
-    out.struct_version = 1;
-    out.kind = p->binaural ? JOC_STREAM_OUT_BINAURAL : JOC_STREAM_OUT_SPEAKER;
+    out.struct_version = DEKOPHONY_ABI_VERSION;
+    out.kind = p->binaural ? DEKOPHONY_STREAM_OUT_BINAURAL : DEKOPHONY_STREAM_OUT_SPEAKER;
     out.channels = (uint32_t)p->out_channels;
     out.sample_rate = 48000;
     out.sample_count = PULL_BLOCK;
     out.out_pcm = (float *)data[0];
     uint32_t produced = 0;
-    joc_error rc = joc_stream_pull(p->stream, &out, &produced);
-    if (rc != JOC_OK) {
-        MP_ERR(f, "renderer pull failed: %s\n", joc_last_error_detail());
+    dekophony_error rc = dekophony_stream_pull(p->stream, &out, &produced);
+    if (rc != DEKOPHONY_OK) {
+        MP_ERR(f, "renderer pull failed: %s\n", dekophony_last_error_detail());
         talloc_free(frame);
         return false;
     }
     if (produced == 0) {
         const double now = mp_time_sec();
-        joc_stream_status_info st = { .struct_size = sizeof(st), .struct_version = 1 };
-        joc_stream_status(p->stream, &st);
+        dekophony_stream_status_info st = { .struct_size = sizeof(st), .struct_version = DEKOPHONY_ABI_VERSION };
+        dekophony_stream_status(p->stream, &st);
         /* A frame still waiting in carry is normal: the renderer pulls only
          * what it has already rendered.  Only a dry renderer with nothing in
          * flight means the pipeline actually stopped. */
@@ -303,7 +311,7 @@ static bool emit(struct mp_filter *f)
     /* The renderer's room tail is not part of the file: stop at the sample the
      * last input frame ends on, exactly as the file frontends do. */
     uint64_t total = p->pcm ? p->pcm_input_samples
-                            : p->frames_in * JOC_FRAME_SAMPLES;
+                            : p->frames_in * DEKOPHONY_FRAME_SAMPLES;
     uint64_t left = (p->samples_out < total) ? total - p->samples_out : 0;
     if ((uint64_t)produced > left)
         produced = (uint32_t)left;
@@ -322,8 +330,8 @@ static bool emit(struct mp_filter *f)
     p->samples_out += produced;
     if (p->frames_in != p->last_report && p->frames_in % 128 == 0) {
         p->last_report = p->frames_in;
-        joc_stream_status_info st = { .struct_size = sizeof(st), .struct_version = 1 };
-        joc_stream_status(p->stream, &st);
+        dekophony_stream_status_info st = { .struct_size = sizeof(st), .struct_version = DEKOPHONY_ABI_VERSION };
+        dekophony_stream_status(p->stream, &st);
         MP_VERBOSE(f, "frames_in=%llu samples_out=%llu buffered=%llu\n",
                    (unsigned long long)p->frames_in,
                    (unsigned long long)p->samples_out,
@@ -365,7 +373,7 @@ static bool switch_to_native(struct mp_filter *f, struct priv *p)
     MP_WARN(f, "this E-AC-3 stream carries no JOC metadata; decoding it with "
                "the default decoder instead\n");
     if (p->stream) {
-        joc_stream_destroy(p->stream);
+        dekophony_stream_destroy(p->stream);
         p->stream = NULL;
     }
     p->path = PATH_NATIVE;
@@ -414,39 +422,21 @@ static void process_host(struct mp_filter *f, struct priv *p)
  * EMDF metadata never produces output and counts every frame as missing. */
 static bool classify_has_joc(struct priv *p)
 {
-    joc_stream_status_info st;
+    dekophony_stream_status_info st;
     memset(&st, 0, sizeof(st));
     st.struct_size = sizeof(st);
-    st.struct_version = 1;
-    if (joc_stream_status(p->stream, &st) != JOC_OK)
-        return true;
+    st.struct_version = DEKOPHONY_ABI_VERSION;
+    if (dekophony_stream_status(p->stream, &st) != DEKOPHONY_OK)
+        return false;
     return st.frames_out > 0;
 }
 
 
-/* The kernel cannot render queued PCM until another push or flush().  At EOF
- * push silence one frame at a time instead of calling flush() on a large
- * backlog: each push drains only the render-ahead cap, and emit() keeps the
- * output moving.  The extra samples are cut by emit()'s input-duration limit. */
-static bool pcm_push_silence(struct priv *p)
+static bool push_pcm(struct priv *p, const dekophony_stream_buffer *in)
 {
-    int channels = p->pcm_out_channels > 0 ? p->pcm_out_channels : 2;
-    size_t need = (size_t)JOC_FRAME_SAMPLES * (size_t)channels;
-    if (need > p->pcm_out_cap) {
-        p->pcm_out = talloc_realloc(p, p->pcm_out, float, need);
-        p->pcm_out_cap = need;
-    }
-    memset(p->pcm_out, 0, need * sizeof(float));
-    joc_stream_buffer in;
-    memset(&in, 0, sizeof(in));
-    in.struct_size = sizeof(in);
-    in.struct_version = 1;
-    in.kind = JOC_STREAM_IN_PCM_LAYOUT;
-    in.channels = (uint32_t)channels;
-    in.sample_rate = 48000;
-    in.sample_count = JOC_FRAME_SAMPLES;
-    in.pcm = p->pcm_out;
-    return joc_stream_push(p->stream, &in, NULL, NULL) == JOC_OK;
+    uint32_t consumed = 0;
+    return dekophony_stream_push(p->stream, in, &consumed, NULL) == DEKOPHONY_OK &&
+           consumed == in->sample_count;
 }
 
 /* Feed one decoded PCM frame into the kernel's fixed-layout input.  mpv can
@@ -513,20 +503,20 @@ static bool pcm_emit_frame(struct priv *p, AVFrame *frame)
     int offset = 0;
     while (offset < got) {
         int count = got - offset;
-        if (count > JOC_FRAME_SAMPLES)
-            count = JOC_FRAME_SAMPLES;
-        joc_stream_buffer in;
+        if (count > DEKOPHONY_FRAME_SAMPLES)
+            count = DEKOPHONY_FRAME_SAMPLES;
+        dekophony_stream_buffer in;
         memset(&in, 0, sizeof(in));
         in.struct_size = sizeof(in);
-        in.struct_version = 1;
-        in.kind = JOC_STREAM_IN_PCM_LAYOUT;
+        in.struct_version = DEKOPHONY_ABI_VERSION;
+        in.kind = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
         in.channels = (uint32_t)out_channels;
         in.sample_rate = 48000;
         in.sample_count = (uint32_t)count;
         in.pcm = p->pcm_out + (size_t)offset * (size_t)out_channels;
-        if (joc_stream_push(p->stream, &in, NULL, NULL) != JOC_OK) {
+        if (!push_pcm(p, &in)) {
             MP_ERR(p->public.f, "renderer refused PCM: %s\n",
-                   joc_last_error_detail());
+                   dekophony_last_error_detail());
             return false;
         }
         p->pcm_input_samples += (uint64_t)count;
@@ -569,18 +559,18 @@ static bool pcm_flush_decoder(struct priv *p)
             int offset = 0;
             while (got > 0 && offset < got) {
                 int count = got - offset;
-                if (count > JOC_FRAME_SAMPLES)
-                    count = JOC_FRAME_SAMPLES;
-                joc_stream_buffer in;
+                if (count > DEKOPHONY_FRAME_SAMPLES)
+                    count = DEKOPHONY_FRAME_SAMPLES;
+                dekophony_stream_buffer in;
                 memset(&in, 0, sizeof(in));
                 in.struct_size = sizeof(in);
-                in.struct_version = 1;
-                in.kind = JOC_STREAM_IN_PCM_LAYOUT;
+                in.struct_version = DEKOPHONY_ABI_VERSION;
+                in.kind = DEKOPHONY_STREAM_IN_PCM_LAYOUT;
                 in.channels = (uint32_t)p->pcm_out_channels;
                 in.sample_rate = 48000;
                 in.sample_count = (uint32_t)count;
                 in.pcm = p->pcm_out + (size_t)offset * p->pcm_out_channels;
-                if (joc_stream_push(p->stream, &in, NULL, NULL) != JOC_OK)
+                if (!push_pcm(p, &in))
                     return false;
                 p->pcm_input_samples += (uint64_t)count;
                 offset += count;
@@ -597,29 +587,11 @@ static void process_pcm(struct mp_filter *f)
         return;
 
     if (p->pcm_draining) {
-        joc_stream_status_info st;
-        memset(&st, 0, sizeof(st));
-        st.struct_size = sizeof(st);
-        st.struct_version = 1;
-        if (joc_stream_status(p->stream, &st) != JOC_OK) {
-            MP_ERR(f, "cannot query the PCM renderer while draining\n");
-            mp_filter_internal_mark_failed(f);
-            return;
-        }
-        if (st.samples_in < p->pcm_input_samples) {
-            if (!pcm_push_silence(p)) {
-                MP_ERR(f, "renderer refused PCM drain silence\n");
-                mp_filter_internal_mark_failed(f);
-                return;
-            }
-            if (emit(f))
-                return;
-            mp_filter_internal_mark_progress(f);
-            return;
-        }
+        // Dekophony finalizes the partial PCM frame and drains buffered input
+        // in flush(). Feeding extra silence changes the source timeline.
         p->pcm_draining = false;
-        if (joc_stream_flush(p->stream) != JOC_OK) {
-            MP_ERR(f, "PCM renderer flush failed: %s\n", joc_last_error_detail());
+        if (dekophony_stream_flush(p->stream) != DEKOPHONY_OK) {
+            MP_ERR(f, "PCM renderer flush failed: %s\n", dekophony_last_error_detail());
             mp_filter_internal_mark_failed(f);
             return;
         }
@@ -639,8 +611,11 @@ static void process_pcm(struct mp_filter *f)
     if (in.type == MP_FRAME_EOF) {
         if (!p->eof) {
             p->eof = true;
-            if (!pcm_flush_decoder(p))
+            if (!pcm_flush_decoder(p)) {
                 MP_ERR(f, "PCM decoder flush failed\n");
+                mp_filter_internal_mark_failed(f);
+                return;
+            }
             p->pcm_draining = true;
         }
         p->eof_frame = in;
@@ -739,7 +714,11 @@ static void ad_joc_process(struct mp_filter *f)
                 p->path = PATH_JOC;
                 clear_probe_packets(p);
             }
-            joc_stream_flush(p->stream);
+            if (dekophony_stream_flush(p->stream) != DEKOPHONY_OK) {
+                MP_ERR(f, "renderer flush failed: %s\n", dekophony_last_error_detail());
+                mp_filter_internal_mark_failed(f);
+                return;
+            }
         }
         p->eof_frame = in;
         p->eof_pending = true;
@@ -800,12 +779,14 @@ static void ad_joc_reset(struct mp_filter *f)
      * the new one.  Restart it instead; the missing history costs a short
      * convergence, the stale tail would be audible for about a second. */
     if (p->stream) {
-        joc_stream_destroy(p->stream);
+        dekophony_stream_destroy(p->stream);
         p->stream = NULL;
-        if (joc_stream_create(&p->cfg, &p->stream) != JOC_OK) {
+        if (dekophony_stream_create(&p->cfg, &p->stream) != DEKOPHONY_OK) {
             MP_ERR(f, "cannot restart the renderer after a seek: %s\n",
-                   joc_last_error_detail());
+                   dekophony_last_error_detail());
             p->stream = NULL;
+            mp_filter_internal_mark_failed(f);
+            return;
         }
     }
     p->frames_in = 0;
@@ -847,7 +828,7 @@ static void ad_joc_destroy(struct mp_filter *f)
     if (p->eof_pending)
         mp_frame_unref(&p->eof_frame);
     if (p->stream) {
-        joc_stream_destroy(p->stream);
+        dekophony_stream_destroy(p->stream);
         p->stream = NULL;
     }
     if (p->avctx)
@@ -955,9 +936,7 @@ static bool contains(const void *hay, size_t n, const char *needle)
     return false;
 }
 
-/* The renderer takes the Rosella model; a compiled .jochrtf is an internal
- * artifact and is never named here, so the only input this decoder recognises is
- * the JSON model with a personalized_hrtf object. */
+/* Recognize a Rosella personalized headphone model. */
 static enum hrtf_kind hrtf_kind_of(const char *path)
 {
     if (!path || !path[0])
@@ -1040,6 +1019,10 @@ static struct mp_decoder *create(struct mp_filter *parent,
         return ad_lavc.create(parent, codec, codec->codec);
     }
 
+    if (dekophony_abi_version() != DEKOPHONY_ABI_VERSION) {
+        MP_ERR(parent, "Dekophony ABI mismatch\n");
+        return NULL;
+    }
     struct mp_filter *da = mp_filter_create(parent, &ad_joc_filter);
     if (!da)
         return NULL;
@@ -1123,14 +1106,14 @@ static struct mp_decoder *create(struct mp_filter *parent,
         }
     }
 
-    joc_stream_config cfg;
+    dekophony_stream_config cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.struct_size = sizeof(cfg);
-    cfg.struct_version = 1;
-    cfg.input = p->pcm ? JOC_STREAM_IN_PCM_LAYOUT : JOC_STREAM_IN_EAC3;
+    cfg.struct_version = DEKOPHONY_ABI_VERSION;
+    cfg.input = p->pcm ? DEKOPHONY_STREAM_IN_PCM_LAYOUT : DEKOPHONY_STREAM_IN_EAC3;
     if (p->pcm)
         cfg.pcm_layout = "auto";
-    cfg.output = binaural ? JOC_STREAM_OUT_BINAURAL : JOC_STREAM_OUT_SPEAKER;
+    cfg.output = binaural ? DEKOPHONY_STREAM_OUT_BINAURAL : DEKOPHONY_STREAM_OUT_SPEAKER;
     cfg.binaural_mode = (uint32_t)opts->binaural_mode;
     /* 0 is the kernel's default (the public bank). */
     cfg.rosella_filterbank = (uint32_t)opts->rosella_filterbank;
@@ -1138,25 +1121,25 @@ static struct mp_decoder *create(struct mp_filter *parent,
         MP_VERBOSE(da, "rosella filterbank: %s\n",
                    opts->rosella_filterbank == 2 ? "captured" : "public");
     cfg.gain_db = opts->gain_db;
-    cfg.object_delay_samples = 1473;
+    cfg.object_delay_samples = 1473; // Retain the previous explicit delay for both input modes.
     if (binaural) {
         cfg.personalized_headphone_path = hrtf_path;
     } else {
         cfg.speaker_layout_name = layout;
     }
     p->cfg = cfg;
-    if (joc_stream_create(&cfg, &p->stream) != JOC_OK) {
-        MP_ERR(da, "cannot create the renderer stream: %s\n", joc_last_error_detail());
+    if (dekophony_stream_create(&cfg, &p->stream) != DEKOPHONY_OK) {
+        MP_ERR(da, "cannot create the renderer stream: %s\n", dekophony_last_error_detail());
         talloc_free(da);
         return NULL;
     }
 
-    joc_stream_status_info status;
+    dekophony_stream_status_info status;
     memset(&status, 0, sizeof(status));
     status.struct_size = sizeof(status);
-    status.struct_version = 1;
+    status.struct_version = DEKOPHONY_ABI_VERSION;
     int channels = binaural ? 2 : 0;
-    if (joc_stream_status(p->stream, &status) == JOC_OK && status.output_channels)
+    if (dekophony_stream_status(p->stream, &status) == DEKOPHONY_OK && status.output_channels)
         channels = (int)status.output_channels;
     if (channels <= 0)
         channels = binaural ? 2 : 8;
@@ -1182,8 +1165,8 @@ static struct mp_decoder *create(struct mp_filter *parent,
     p->codec = codec;
     p->path = p->pcm ? PATH_PCM : PATH_UNDECIDED;
     p->int24 = opts->int24;
-    codec->codec_desc = p->pcm ? "PCM (joc_core binaural takeover)"
-                               : "E-AC-3 JOC (joc_core renderer)";
+    codec->codec_desc = p->pcm ? "PCM (dekophony_core binaural takeover)"
+                               : "E-AC-3 JOC (dekophony_core renderer)";
     MP_VERBOSE(da, "renderer: %s, %d channel(s)%s%s\n",
                binaural ? "binaural" : layout, p->out_channels,
                binaural ? ", hrtf: " : "", binaural ? hrtf_path : "");
@@ -1195,7 +1178,7 @@ static struct mp_decoder *create(struct mp_filter *parent,
 static void add_decoders(struct mp_decoder_list *list)
 {
     mp_add_decoder(list, "eac3", "joc",
-                   "E-AC-3 JOC object renderer (joc_core)");
+                   "E-AC-3 JOC object renderer (dekophony_core)");
     static const char *const pcm_codecs[] = {
         "flac", "mp3", "aac", "ac3", "truehd", "dts", "alac", "vorbis",
         "opus", "wavpack", "ape", "tta", "mpc", "pcm_s16le", "pcm_s24le",
@@ -1204,7 +1187,7 @@ static void add_decoders(struct mp_decoder_list *list)
     };
     for (size_t i = 0; i < MP_ARRAY_SIZE(pcm_codecs); i++) {
         mp_add_decoder(list, pcm_codecs[i], "joc",
-                       "PCM/audio takeover through joc_core");
+                       "PCM/audio takeover through dekophony_core");
     }
 }
 
