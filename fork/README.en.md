@@ -9,7 +9,11 @@
 Download `mpv-ad-joc-windows` from a successful [Windows build](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) and extract the whole archive. If the second audio track carries JOC, try this in the player directory. Replace `--aid=2` with the ID shown by mpv. Omit it for a single audio track.
 
 ```powershell
-.\mpv.com --no-config --ad=joc --aid=2 --ad-joc-binaural=no --ad-joc-layout=7.1 --audio-channels=auto --log-file=mpv-joc.log .\movie.mkv
+.\mpv.com --no-config --ad=joc --aid=2 `
+    --ad-joc-binaural=no `
+    --ad-joc-layout=7.1 `
+    --audio-channels=auto `
+    --log-file=mpv-joc.log .\movie.mkv
 ```
 
 - `ad=joc` enables the decoder. Remove it to restore mpv's default decoder selection. Keep `joc_mpv.dll` disabled in this player.
@@ -47,8 +51,15 @@ Use the [Windows build environment](../README.en.md#build-from-source) at the re
 Start with a recording from the previous build of the same integration. Match the media, track, start position, model, layout and quantization settings. These examples assume the default track and 2.0 output. Substitute your media and baseline WAV paths.
 
 ```powershell
-.\tools\verify_parity.ps1 -Native -MpvDir .\build\windows\artifacts\player -Media .\sample.mkv -Baseline .\native-AO.wav
-.\tools\verify_parity.ps1 -MpvDir .\stock-mpv -Media .\sample.mkv -Baseline .\plugin-HTTP.wav
+.\tools\verify_parity.ps1 -Native `
+  -MpvDir .\build\windows\artifacts\player `
+  -Media .\sample.mkv `
+  -Baseline .\native-AO.wav
+
+.\tools\verify_parity.ps1 `
+  -MpvDir .\stock-mpv `
+  -Media .\sample.mkv `
+  -Baseline .\plugin-HTTP.wav
 ```
 
 `-Native` captures mpv's floating-point PCM output, which may include channel reordering or filtering. Plugin mode downloads the external WAV directly. Use `-Rosella` for the model and `-Int24` for quantization. The test tool requires a model with `-Pcm`. Keep a separate baseline for each command.

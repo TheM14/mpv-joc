@@ -1,15 +1,19 @@
 # mpv-joc
 
-[简体中文](README.md) · [Get started](#installation-and-first-playback) · [Verify JOC playback](#verify-joc-playback-and-select-a-track) · [Settings](#settings) · [Channel order](#speaker-layouts-and-channel-order) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source) · [Changelog](CHANGELOG.en.md)
+[简体中文](README.md) · [Get started](#installation-and-first-playback) · [Verify JOC](#verify-joc-playback-and-select-a-track) · [Settings](#settings) · [Channels](#speaker-layouts-and-channel-order) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source) · [Changelog](CHANGELOG.en.md)
 
-**mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** tracks in mpv. FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) uses it with the JOC data and spatial metadata to reconstruct audio objects, then renders them to binaural stereo for headphones or up to 16 speaker channels (9.1.6). mpv handles synchronization, filtering and device output from the resulting 48 kHz PCM.
+**mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** in mpv with binaural stereo or speaker layouts up to 9.1.6.
 
-| Integration | Supported platforms | How it works |
-|---|---|---|
-| [`cplugin`](#use-your-existing-mpv) | Windows x64 | Loads into an existing mpv build as a C plugin, runs a separate FFmpeg executable to decode the underlying audio and adds the rendered audio as an external track. |
-| [`ad_joc`](#use-mpv-with-the-built-in-decoder) | Windows x64, [Android arm64](fork/docs/android.en.md) (experimental) | Runs inside mpv as a built-in decoder, processing the selected track directly and preserving its timestamps. |
+FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) combines it with JOC data and spatial metadata to reconstruct audio objects and render 48 kHz PCM. mpv handles A/V sync, filtering and device output.
 
-Both integrations have been tested in mpv on Windows with 5.1 and 7.1 beds. The Android debug APK builds and passes signature verification. Playback on a device remains untested.
+## Integration options
+
+| Method | Platforms | Playback |
+|:---|:---|:---|
+| [`cplugin`](#use-your-existing-mpv) | Windows&nbsp;x64 | Adds rendered audio as an external track in mpv. |
+| [`ad_joc`](#use-mpv-with-the-built-in-decoder) | Windows&nbsp;x64, [Android&nbsp;arm64](fork/docs/android.en.md) | Decodes the selected track with its timestamps. |
+
+Both integrations have been tested on Windows with 5.1 and 7.1 beds. Android support is experimental. The debug APK builds and passes signature verification. Playback on a device remains untested.
 
 The project renders JOC locally. It does not provide Atmos bitstream passthrough, TrueHD Atmos object decoding or master file export.
 
@@ -17,7 +21,7 @@ The project renders JOC locally. It does not provide Atmos bitstream passthrough
 
 ## Installation and first playback
 
-Open a successful [Windows build](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) and download the appropriate test build under **Artifacts**, or [build from source](#build-from-source). **Enable one integration per player.**
+**Enable one integration per player.** Open a successful [Windows build](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) and download the appropriate test package under **Artifacts**, or [build from source](#build-from-source).
 
 Start with a local file known to contain JOC. The examples use **2.0 speakers** so you can try playback without a headphone model. Run PowerShell commands in the directory containing `mpv.exe` and replace `movie.mkv` with your file.
 
@@ -58,7 +62,10 @@ mpv/
 Extract **`mpv-ad-joc-windows`** into its own directory. Keep `mpv.exe`, `mpv.com`, `libmpv-2.dll` and all companion DLLs together. The player needs no separate `ffmpeg.exe`. Try it with your existing configuration disabled.
 
 ```powershell
-.\mpv.com --no-config --ad=joc --ad-joc-binaural=no --ad-joc-layout=2.0 --log-file=mpv-joc.log .\movie.mkv
+.\mpv.com --no-config --ad=joc `
+    --ad-joc-binaural=no `
+    --ad-joc-layout=2.0 `
+    --log-file=mpv-joc.log .\movie.mkv
 ```
 
 To keep these settings, save the following in `portable_config\mpv.conf` next to this player. `mpv.com` is the console launcher. A separate configuration keeps the native decoder options out of stock mpv. [Example configuration](fork/mpv.conf.example) · [Native decoder guide](fork/README.en.md)
@@ -82,13 +89,17 @@ For example, a movie might have Mandarin AAC followed by English E-AC-3. The sec
 
 ## Listen on headphones
 
-Supply a Rosella `.personalized_headphone` model. It includes the room response. **Replace** the first-playback settings with the corresponding configuration below, edit the path and restart mpv.
+Supply a Rosella `.personalized_headphone` model. It includes the room response. Name the file `binaural.personalized_headphone` and put it in one of the default locations below.
+
+- **Plugin** — The plugin checks the `HRTF` subdirectory beside `joc_mpv.dll` and then the one in its parent directory.
+- **Native Windows player** — The decoder checks `HRTF` beside `mpv.exe`, then under the config directory. It repeats this search for the `joc-hrtf` subdirectory.
+
+Replace the first-playback settings with the matching configuration below, save and restart mpv.
 
 **Plugin**
 
 ```ini
 script-opt=joc-output=binaural
-script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 ```
 
 **Native player**
@@ -96,10 +107,12 @@ script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 ```ini
 ad=joc
 ad-joc-binaural=yes
-ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 ```
 
-With no explicit path, both integrations look for `binaural.personalized_headphone`. The plugin checks the `HRTF` subdirectory beside `joc_mpv.dll` and then the one in its parent directory. On Windows, the native player checks `HRTF` beside `mpv.exe`, then under the config directory. It repeats this search for the `joc-hrtf` subdirectory.
+If you keep the model elsewhere, add the corresponding line below and substitute your own path.
+
+- Plugin — `script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
+- Native player — `ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 
 If the model is missing, the plugin leaves the original track playing. The native decoder warns and switches to the speaker layout. mpv can downmix that output to stereo. To confirm binaural playback, check the external track title or look for `renderer: binaural`.
 
@@ -110,34 +123,38 @@ If the model is missing, the plugin leaves the original track playing. The nativ
 In `mpv.conf`, use one `script-opt=joc-key=value` line per plugin option. For the native decoder, use `ad=joc` and `ad-joc-key=value`. Adding individual `script-opt` entries preserves options for other scripts. On the command line, prefix each option with `--`. The table gives the built-in defaults.
 
 | Plugin | Native player | Default and effect |
-|---|---|---|
-| `joc-output` | `ad-joc-binaural` | Defaults to `binaural` / `yes`. Use `speaker` / `no` for speakers. |
+|:---|:---|:---|
+| `joc-output` | `ad-joc-binaural` | `binaural` / `yes`. Use `speaker` / `no` for speakers. |
 | `joc-layout` | `ad-joc-layout` | `7.1`. Selects a [speaker layout](#speaker-layouts-and-channel-order). |
-| `joc-hrtf` | `ad-joc-hrtf` | Empty for automatic lookup. Accepts the full path to a model file. |
-| `joc-mode` | `ad-joc-mode` | Binaural listening distance. Defaults to `mid`. Also accepts `near` and `far`. |
-| `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | `public` (`1`) by default. Also accepts `captured` (`2`). |
-| `joc-gain-db` | `ad-joc-gain-db` | `0` dB. Negative values attenuate the signal. The native decoder accepts −60 to +12 dB. |
-| `joc-int24` | `ad-joc-int24` | `no` for float32. If enabled, the plugin delivers a 24-bit integer WAV. The native decoder delivers quantized values to mpv as float32. |
+| `joc-hrtf` | `ad-joc-hrtf` | Empty for auto-detection, or a full model path. |
+| `joc-mode` | `ad-joc-mode` | Binaural distance. `mid` (default), `near` or `far`. |
+| `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | `public` (`1`, default) or `captured` (`2`). |
+| `joc-gain-db` | `ad-joc-gain-db` | `0` dB. Native range is −60 to +12 dB. |
+| `joc-int24` | `ad-joc-int24` | `no`. Enables 24-bit quantization. |
 | `joc-pcm` | `ad-joc-pcm` | `no`. Enables [ordinary audio takeover](#ordinary-audio-takeover). |
+
+Both integrations default to float32 output. With 24-bit quantization enabled, the plugin delivers a 24-bit integer WAV. The native decoder passes the quantized samples to mpv as float32.
 
 <details>
 <summary>Plugin-only options, including FFmpeg, WASAPI and logging</summary>
 
 | Plugin key | Default | Effect |
-|---|---|---|
+|:---|:---|:---|
 | `joc-enabled` | `yes` | Set to `no` to skip probing and track attachment. |
 | `joc-ffmpeg` | `ffmpeg` | Executable name or full path to FFmpeg. |
-| `joc-core` | Empty | Full path to `dekophony_core.dll`. By default the plugin searches its own directory and then its parent. |
-| `joc-wasapi` | `auto` | `yes` requests WASAPI. Both `auto` and `no` leave mpv's audio output selection alone. |
+| `joc-core` | Empty | Path to `dekophony_core.dll`. Searches the plugin folder, then its parent. |
+| `joc-wasapi` | `auto` | `yes` requests WASAPI. `auto` and `no` keep mpv's output choice. |
 | `joc-exclusive` | `no` | `yes` requests `audio-exclusive=yes` on a compatible device. |
-| `joc-mute-until-ready` | `yes` | Temporarily mutes candidate files during probing and restores the previous mute state. |
-| `joc-tail` | `5` | Binaural tail limit in seconds. `0` disables the tail. Playback remains bounded by the program duration. |
-| `joc-object-delay` | `1473` | Object delay in samples. The native decoder always passes 1473. |
-| `joc-threads` | `0` | JOC reconstruction threads. The current engine maps `0` to one thread and supports up to 15. |
-| `joc-chunk` | `2` | Target audio duration per loopback write, from 0.25 to 10 seconds, subject to a byte limit. |
-| `joc-attach` | `yes` | Set to `no` to serve the local WAV for capture without adding a track. |
+| `joc-mute-until-ready` | `yes` | Mute during probing, then restore the previous mute state. |
+| `joc-tail` | `5` | Binaural tail limit in seconds. `0` disables it. The track length stays fixed. |
+| `joc-object-delay` | `1473` | Object delay in samples. The native decoder always uses 1473. |
+| `joc-threads` | `0` | JOC reconstruction supports up to 15 threads. `0` selects one. |
+| `joc-chunk` | `2` | Target duration per loopback write, 0.25 to 10 seconds, with a byte cap. |
+| `joc-attach` | `yes` | `no` serves the WAV for capture without adding a track. |
 | `joc-verbose` | `no` | Log HTTP requests and seeks. |
-| `joc-log` | Empty | Log file path. Defaults to `joc_decoder.log` in the explicit `config-dir` or, if unset, the parent of the plugin directory. |
+| `joc-log` | Empty | Full path to the log file. |
+
+If `joc-log` is empty, the plugin writes `joc_decoder.log` to the explicit `config-dir` or, if unset, to the parent of the plugin directory.
 
 </details>
 

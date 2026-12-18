@@ -9,9 +9,11 @@
 Open a successful [Android build](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) and choose a download under **Artifacts**.
 
 | Artifact | Intended use |
-|---|---|
-| `mpv-joc-android-apk-debug` | Extract and install the `allstorage` debug APK. Requires Android 11 (API 30) or newer and `arm64-v8a`. The `universal` file combines all ABIs built in this run, which currently means arm64 only. |
-| `mpv-ad-joc-android-arm64-v8a` | A complete set of native libraries for inspection or integration. The native target is API 23. The APK has the higher minimum version shown above. |
+|:---|:---|
+| `mpv-joc-android-apk-debug` | Extract and install the `allstorage` debug APK. |
+| `mpv-ad-joc-android-arm64-v8a` | Native libraries for inspection or integration. |
+
+The APK requires **Android 11 (API 30) or newer** and an **`arm64-v8a`** device. The `universal` file covers the architectures built in this run, currently arm64 only. The native libraries target API 23.
 
 The `allstorage` variant declares [all files access](https://developer.android.com/training/data-storage/manage-all-files). Grant access as needed in a test environment. The APK retains the upstream package name `is.xyz.mpv` and uses [Gradle debug signing](https://developer.android.com/studio/publish/app-signing). Certificates can differ between builds, and an installed copy of mpv-android may conflict. If the signatures differ, preserve your configuration and app data and use a separate test device.
 
@@ -26,13 +28,15 @@ ad-joc-binaural=no
 ad-joc-layout=2.0
 ```
 
-For headphones, replace the configuration above with the following. Supply your own model and change the example to a file path the app can read directly. If it cannot access the file, check storage permissions and the path. Look for a warning about falling back to the speaker layout.
+For headphones, use the configuration below. Replace `MODEL_FILE` with the name of your Rosella model, such as `binaural.personalized_headphone`. Adjust the directory if you keep the file elsewhere.
 
 ```ini
 ad=joc
 ad-joc-binaural=yes
-ad-joc-hrtf=/sdcard/Download/binaural.personalized_headphone
+ad-joc-hrtf=/sdcard/Download/MODEL_FILE
 ```
+
+The app must be able to read the model file directly. If the decoder warns that it fell back to the speaker layout, check the path and storage permissions.
 
 ## Check the decoder
 

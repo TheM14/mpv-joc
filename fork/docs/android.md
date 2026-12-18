@@ -9,9 +9,11 @@
 在 [Android 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) 中打开成功的运行，从 **Artifacts** 下载所需文件。
 
 | 产物 | 用途 |
-|---|---|
-| `mpv-joc-android-apk-debug` | 解压后安装 `allstorage` 调试 APK。需要 Android 11（API 30）或更高版本和 `arm64-v8a`。文件名中的 `universal` 表示合并此次构建的 ABI，本次只编译 arm64。 |
-| `mpv-ad-joc-android-arm64-v8a` | 供开发者检查或集成的完整原生库集合。原生代码以 API 23 为目标，应用的最低版本由上行的 APK 决定。 |
+|:---|:---|
+| `mpv-joc-android-apk-debug` | 解压后安装 `allstorage` 调试 APK。 |
+| `mpv-ad-joc-android-arm64-v8a` | 完整的原生库，供开发者检查或集成。 |
+
+安装 APK 需要 **Android 11（API 30）或更高版本**和 **`arm64-v8a`** 设备。文件名中的 `universal` 只涵盖本次构建的架构，目前仅有 arm64。原生库的目标为 API 23。
 
 `allstorage` 变体声明了[所有文件访问权限](https://developer.android.com/training/data-storage/manage-all-files)。请在测试环境中按需授权。应用使用上游包名 `is.xyz.mpv` 和 [Gradle 调试签名](https://developer.android.com/studio/publish/app-signing)。不同构建的证书可能不同，已有的 mpv-android 也可能与该包冲突。遇到签名冲突时请先保留现有配置和应用数据，改用独立测试设备。
 
@@ -26,13 +28,15 @@ ad-joc-binaural=no
 ad-joc-layout=2.0
 ```
 
-使用耳机时，将上面的配置替换为下方内容。请把模型路径改成应用可直接读取的实际文件路径。模型由用户提供。无法读取时检查存储权限和路径，留意回退到扬声器布局的警告。
+使用耳机时，改用以下配置。将 `MODEL_FILE` 换成自备的 Rosella 模型文件名，例如 `binaural.personalized_headphone`。如果模型保存在其他目录，请一并修改路径。
 
 ```ini
 ad=joc
 ad-joc-binaural=yes
-ad-joc-hrtf=/sdcard/Download/binaural.personalized_headphone
+ad-joc-hrtf=/sdcard/Download/MODEL_FILE
 ```
+
+应用需要能直接读取模型文件。若日志提示回退到扬声器布局，请检查文件路径和存储权限。
 
 ## 确认解码路径
 

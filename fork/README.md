@@ -9,7 +9,11 @@
 从 [Windows 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) 下载 `mpv-ad-joc-windows` 并完整解压。若影片的第二条音轨是 JOC，可在播放器目录用下面的命令试播。`--aid=2` 应替换为 mpv 显示的轨道 ID。只有一条音轨时可以省略。
 
 ```powershell
-.\mpv.com --no-config --ad=joc --aid=2 --ad-joc-binaural=no --ad-joc-layout=7.1 --audio-channels=auto --log-file=mpv-joc.log .\movie.mkv
+.\mpv.com --no-config --ad=joc --aid=2 `
+    --ad-joc-binaural=no `
+    --ad-joc-layout=7.1 `
+    --audio-channels=auto `
+    --log-file=mpv-joc.log .\movie.mkv
 ```
 
 - `ad=joc` 启用解码器。移除该设置可恢复 mpv 的默认选择。不要同时加载 `joc_mpv.dll`。
@@ -47,8 +51,15 @@
 准备同一播放器路径的旧版录音，保持媒体、选轨、起点、模型、布局和量化设置一致。以下示例使用默认音轨和 2.0 输出，请替换媒体路径和基线 WAV。
 
 ```powershell
-.\tools\verify_parity.ps1 -Native -MpvDir .\build\windows\artifacts\player -Media .\sample.mkv -Baseline .\native-AO.wav
-.\tools\verify_parity.ps1 -MpvDir .\stock-mpv -Media .\sample.mkv -Baseline .\plugin-HTTP.wav
+.\tools\verify_parity.ps1 -Native `
+  -MpvDir .\build\windows\artifacts\player `
+  -Media .\sample.mkv `
+  -Baseline .\native-AO.wav
+
+.\tools\verify_parity.ps1 `
+  -MpvDir .\stock-mpv `
+  -Media .\sample.mkv `
+  -Baseline .\plugin-HTTP.wav
 ```
 
 `-Native` 抓取 mpv 的浮点 PCM 输出，可能包含播放器的声道重排或滤镜。插件模式直接下载外部轨的 WAV。`-Rosella` 可指定模型，`-Int24` 启用量化，测试脚本的 `-Pcm` 需要同时指定模型。两条命令各用自己的基线。

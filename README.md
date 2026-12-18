@@ -1,15 +1,19 @@
 # mpv-joc
 
-[English](README.en.md) · [安装与首次播放](#安装与首次播放) · [确认 JOC 生效](#确认-joc-生效与选择音轨) · [设置](#设置) · [声道顺序](#扬声器布局与声道顺序) · [常见问题](#常见问题) · [构建](#从源码构建) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [快速开始](#安装与首次播放) · [验证与选轨](#确认-joc-生效与选择音轨) · [设置](#设置) · [声道顺序](#扬声器布局与声道顺序) · [常见问题](#常见问题) · [构建](#从源码构建) · [更新日志](CHANGELOG.md)
 
-**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨。FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) 结合 JOC 数据和空间元数据重建音频对象，再渲染成耳机双耳立体声或最多 16 声道（9.1.6）的扬声器音频。mpv 接收 48 kHz PCM，负责同步、滤镜和设备输出。
+**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨，支持耳机双耳渲染和最高 9.1.6 声道的扬声器输出。
 
-| 接入方式 | 支持平台 | 工作方式 |
-|---|---|---|
-| [`cplugin`](#使用现有-mpv) | Windows x64 | 作为 C 插件加载到现有 mpv，调用独立的 FFmpeg 解码基础音频，将渲染结果作为外部音轨播放。 |
-| [`ad_joc`](#使用内置解码器的-mpv) | Windows x64、[Android arm64](fork/docs/android.md)（实验性） | 作为 mpv 内置解码器，直接处理当前选中的音轨，沿用原音轨的时间戳。 |
+FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) 结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。
 
-两种接入方式均已在 Windows 上通过 mpv 实际播放测试，覆盖 5.1 和 7.1 基础音频。Android 调试 APK 已通过构建和签名校验，尚未实机验证。
+## 接入方式
+
+| 组件 | 支持平台 | 工作方式 |
+|:---|:---|:---|
+| [`cplugin`](#使用现有-mpv) | Windows&nbsp;x64 | 在现有 mpv 中以外部音轨播放渲染结果。 |
+| [`ad_joc`](#使用内置解码器的-mpv) | Windows&nbsp;x64、[Android&nbsp;arm64](fork/docs/android.md) | 内置解码器处理所选音轨，保留原始时间戳。 |
+
+两种方式均已在 Windows 上实测，覆盖 5.1 和 7.1 基础音频。Android 版仍处于实验阶段，调试 APK 已通过构建和签名校验，尚未实机验证。
 
 项目支持在本地渲染 JOC，不提供 Atmos 码流直通、TrueHD Atmos 对象解码或母版导出。
 
@@ -17,7 +21,7 @@
 
 ## 安装与首次播放
 
-在 [Windows 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) 中打开一次成功的运行，从 **Artifacts** 下载下方对应的压缩包，或[从源码构建](#从源码构建)。这些是测试产物。**同一播放器只启用一种接入方式。**
+**同一播放器只启用一种接入方式。** 从 [Windows 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build.yml) 的成功记录中下载对应的测试包（**Artifacts**），或[从源码构建](#从源码构建)。
 
 先找一段已知包含 JOC 的本地文件，用 **2.0 扬声器**测试。这个配置无需耳机模型。以下命令在 `mpv.exe` 所在目录的 PowerShell 中运行，请将 `movie.mkv` 换成自己的文件。
 
@@ -58,7 +62,10 @@ mpv/
 将 **`mpv-ad-joc-windows`** 解压到独立目录，保留 `mpv.exe`、`mpv.com`、`libmpv-2.dll` 和配套 DLL。可先跳过现有配置试播，原生版无需另装 `ffmpeg.exe`。
 
 ```powershell
-.\mpv.com --no-config --ad=joc --ad-joc-binaural=no --ad-joc-layout=2.0 --log-file=mpv-joc.log .\movie.mkv
+.\mpv.com --no-config --ad=joc `
+    --ad-joc-binaural=no `
+    --ad-joc-layout=2.0 `
+    --log-file=mpv-joc.log .\movie.mkv
 ```
 
 确认后，在这个播放器的 `portable_config\mpv.conf` 中保存以下设置，之后直接打开文件即可。`mpv.com` 是命令行入口。使用独立配置可以避免标准 mpv 读取不认识的选项。[完整示例](fork/mpv.conf.example) · [原生解码器说明](fork/README.md)
@@ -82,13 +89,17 @@ ad-joc-layout=2.0
 
 ## 使用耳机
 
-自备 Rosella `.personalized_headphone` 模型，房间响应已包含在文件内。将首次播放的设置**替换**为对应配置，修改路径后重启 mpv。
+自备 Rosella `.personalized_headphone` 模型，文件内已包含房间响应。将模型命名为 `binaural.personalized_headphone`，放入以下任一默认位置。
+
+- **插件**依次查找 `joc_mpv.dll` 所在目录和上一级目录下的 `HRTF` 子目录。
+- **Windows 原生版**依次查找 `mpv.exe` 所在目录和配置目录下的 `HRTF` 子目录，随后按相同顺序查找 `joc-hrtf` 子目录。
+
+将首次播放的设置替换为对应配置，保存后重启 mpv。
 
 **插件**
 
 ```ini
 script-opt=joc-output=binaural
-script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 ```
 
 **原生版**
@@ -96,10 +107,12 @@ script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 ```ini
 ad=joc
 ad-joc-binaural=yes
-ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 ```
 
-省略路径时，两种方式都查找名为 `binaural.personalized_headphone` 的文件。插件依次检查 `joc_mpv.dll` 所在目录和上一级目录中的 `HRTF` 子目录。Windows 原生版依次检查 `mpv.exe` 所在目录和配置目录中的 `HRTF` 子目录，随后按相同顺序查找 `joc-hrtf` 子目录。
+若模型保存在其他位置，请在对应配置中另加一行，并将示例路径换成实际路径。
+
+- 插件用 `script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
+- 原生版用 `ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 
 找不到模型时，插件无法挂载双耳轨，mpv 继续播放原音轨。原生版会警告并改用扬声器布局。此时即便设备输出两声道，也可能是 mpv 的下混。确认双耳渲染时请查看轨名或 `renderer: binaural`。
 
@@ -110,34 +123,38 @@ ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 在 `mpv.conf` 中，插件每行使用一个 `script-opt=joc-key=value`，原生版使用 `ad=joc` 和 `ad-joc-key=value`。已有其他脚本时，逐项添加 `script-opt` 可保留原设置。命令行写法在选项前加 `--`。下表列出程序默认值。
 
 | 插件 | 原生版 | 默认值与用途 |
-|---|---|---|
+|:---|:---|:---|
 | `joc-output` | `ad-joc-binaural` | 默认 `binaural` / `yes`。扬声器用 `speaker` / `no`。 |
 | `joc-layout` | `ad-joc-layout` | `7.1`，选择[扬声器布局](#扬声器布局与声道顺序)。 |
-| `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，也可指定模型文件的完整路径。 |
-| `joc-mode` | `ad-joc-mode` | 默认 `mid`，另有 `near`、`far`，选择双耳渲染距离。 |
+| `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，或指定模型文件的完整路径。 |
+| `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。 |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | 默认 `public`（`1`），另有 `captured`（`2`）。 |
-| `joc-gain-db` | `ad-joc-gain-db` | `0` dB，负值衰减。原生版范围为 −60 至 +12 dB。 |
-| `joc-int24` | `ad-joc-int24` | `no`，默认 float32。开启后插件交付 24 位整数 WAV，原生版将量化后的样本以 float32 交给 mpv。 |
-| `joc-pcm` | `ad-joc-pcm` | `no`，可选的[普通音频接管](#普通音频接管)。 |
+| `joc-gain-db` | `ad-joc-gain-db` | `0` dB，负值衰减。原生版范围 −60 至 +12 dB。 |
+| `joc-int24` | `ad-joc-int24` | `no`，开启后按 24 位量化。 |
+| `joc-pcm` | `ad-joc-pcm` | `no`，控制[普通音频接管](#普通音频接管)。 |
+
+默认输出 float32。开启 24 位量化后，插件交付 24 位整数 WAV，原生版将量化后的样本以 float32 交给 mpv。
 
 <details>
 <summary>插件专用选项，包括 FFmpeg、WASAPI 和日志</summary>
 
 | 插件键 | 默认值 | 作用 |
-|---|---|---|
+|:---|:---|:---|
 | `joc-enabled` | `yes` | 设为 `no` 停止探测和挂轨。 |
 | `joc-ffmpeg` | `ffmpeg` | FFmpeg 可执行文件名或完整路径。 |
-| `joc-core` | 留空 | 指定 `dekophony_core.dll` 的完整路径。默认从插件目录及其上一级依次查找。 |
-| `joc-wasapi` | `auto` | `yes` 请求使用 WASAPI，`auto` 和 `no` 保留 mpv 的输出选择。 |
-| `joc-exclusive` | `no` | `yes` 请求 `audio-exclusive=yes`，实际支持取决于设备。 |
+| `joc-core` | 留空 | `dekophony_core.dll` 路径。默认依次查找插件目录和上一级目录。 |
+| `joc-wasapi` | `auto` | `yes` 请求 WASAPI，`auto` 和 `no` 沿用 mpv 的选择。 |
+| `joc-exclusive` | `no` | `yes` 请求 `audio-exclusive=yes`，需要设备支持。 |
 | `joc-mute-until-ready` | `yes` | 探测候选文件时暂时静音，完成后恢复原静音状态。 |
-| `joc-tail` | `5` | 双耳尾音上限，单位为秒。`0` 明确关掉尾音。播放长度仍受节目时长限制。 |
+| `joc-tail` | `5` | 双耳尾音上限（秒）。`0` 关闭尾音。尾音不延长节目时长。 |
 | `joc-object-delay` | `1473` | 对象延迟补偿，单位为采样点。原生版固定传入 1473。 |
-| `joc-threads` | `0` | JOC 重建线程数。当前引擎将 `0` 解释为单线程，最多 15。 |
-| `joc-chunk` | `2` | 每次向回环连接写入的目标音频长度，范围 0.25 至 10 秒，另受字节上限约束。 |
-| `joc-attach` | `yes` | 设为 `no` 只提供本地 WAV，便于抓取，不添加音轨。 |
+| `joc-threads` | `0` | JOC 重建线程数。`0` 表示单线程，最多 15 个。 |
+| `joc-chunk` | `2` | 回环连接单次写入的目标时长（0.25 至 10 秒），另有字节上限。 |
+| `joc-attach` | `yes` | `no` 仅提供本地 WAV 供抓取，不添加音轨。 |
 | `joc-verbose` | `no` | 记录 HTTP 请求和跳转。 |
-| `joc-log` | 留空 | 指定日志路径。默认写到显式 `config-dir`，未指定时写到插件目录的上一级，文件名 `joc_decoder.log`。 |
+| `joc-log` | 留空 | 指定日志文件的完整路径。 |
+
+未设置 `joc-log` 时，日志文件名为 `joc_decoder.log`。如果显式设置了 `config-dir`，日志保存在该目录中，否则保存在插件目录的上一级。
 
 </details>
 
@@ -183,7 +200,7 @@ ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone
 | 找不到外部轨 | 查看 `joc_decoder.log` 是否有 `joc_mpv loaded`。检查是否禁用了脚本自动加载、配置目录是否正确、七个 DLL 是否齐全。`--no-config` 会跳过常规配置。 |
 | 插件已加载，仍播放原音轨 | 检查 `probe:`、`start:` 和 FFmpeg 诊断。确认源轨、模型、时长以及本机回环访问。容器探测失败时插件会让 mpv 继续播放。 |
 | FFmpeg 报选项或滤镜错误 | 用 `ffmpeg -hide_banner -h decoder=eac3` 检查 `drc_scale` 和 `target_level`。普通音频接管还需要支持 `libsoxr` 的 FFmpeg。 |
-| 原生版提示未知 `ad-joc-*` 选项 | 确认启动的是下载的原生播放器。标准 mpv 使用插件配置。 |
+| 未知的 `ad-joc-*` 选项 | 确认启动的是原生播放器。标准 mpv 使用插件配置。 |
 | 切换音轨后语言不对 | 插件的外部轨来自固定的源轨。切到原音轨，或改用原生版并指定 `aid`。 |
 | 跳转后开头与连续播放略有差异 | 跳转会重置渲染状态。原生解码器能获取的目标点之前的音频有限。比较时请从相同起点开始。 |
 
