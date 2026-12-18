@@ -625,13 +625,15 @@ FileProbe probe_file(const std::string& core_path, const std::string& path,
 // ---------------------------------------------------------------------------
 bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg_path,
                          const std::string& path,
-                         unsigned audio_index, bool* joc, std::string* detail) {
+                         unsigned audio_index, bool* joc, std::string* detail,
+                         double* matroska_duration) {
     struct Entry {
         std::string path;
         unsigned audio_index = 0;
         std::uint64_t size = 0;
         std::uint64_t modified = 0;
         bool joc = false;
+        double duration = 0;
         std::string detail;
     };
     static std::vector<Entry> cache;
@@ -651,6 +653,7 @@ bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg
         if (entry.path == path && entry.audio_index == audio_index && entry.size == size &&
             entry.modified == modified) {
             if (joc != nullptr) *joc = entry.joc;
+            if (matroska_duration && entry.duration > 0) *matroska_duration = entry.duration;
             if (detail != nullptr) *detail = entry.detail;
             return true;
         }
@@ -665,7 +668,12 @@ bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg
     std::string error;
     std::wstring arguments = L"-map 0:a:";
     arguments += std::to_wstring(audio_index);
-    arguments += L" -vn -t 3 -c:a copy -f eac3 -";
+    // Matroska segment duration includes other tracks and timestamp offsets.
+    // For small files we can count the selected elementary stream in the
+    // existing probe. Keep a bounded prefix for large media and MP4.
+    const bool count_frames = matroska_duration && size > 0 && size <= (16u << 20);
+    if (!count_frames) arguments += L" -t 3";
+    arguments += L" -vn -c:a copy -f eac3 -";
     const std::wstring stderr_path = [] {
         wchar_t temp[MAX_PATH + 1] = {};
         const DWORD length = GetTempPathW(MAX_PATH, temp);
@@ -677,14 +685,14 @@ bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg
         return false;
     }
 
-    std::vector<std::uint8_t> prefix(512u * 1024u);
+    std::vector<std::uint8_t> prefix(count_frames ? static_cast<std::size_t>(size + 1) : 512u * 1024u);
     std::size_t filled = 0;
     while (filled < prefix.size()) {
         const std::size_t got = pipe.read(prefix.data() + filled, prefix.size() - filled);
         if (got == 0) break;
         filled += got;
     }
-    pipe.stop();
+    const bool complete = pipe.stop() && filled < prefix.size();
 
     CoreApi api;
     if (!load_api(core_path, &api, detail)) return false;
@@ -701,6 +709,19 @@ bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg
     entry.size = size;
     entry.modified = modified;
     entry.joc = carries_joc;
+    if (count_frames && complete && carries_joc) {
+        std::size_t offset = 0, frames = 0;
+        while (offset < filled) {
+            const auto bytes = joc_eac3_audio_frame_bytes(prefix.data(), filled, offset, true);
+            if (!bytes) break;
+            offset += bytes;
+            ++frames;
+        }
+        if (frames && offset == filled) {
+            entry.duration = static_cast<double>(frames * kFrameSamples) / 48000.0;
+            *matroska_duration = entry.duration;
+        }
+    }
     entry.detail = verdict;
     if (cache.size() >= 8) cache.erase(cache.begin());
     cache.push_back(entry);

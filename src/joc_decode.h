@@ -151,7 +151,8 @@ FileProbe probe_file(const std::string& core_path, const std::string& path,
 // otherwise each launch ffmpeg for it.
 bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg_path,
                          const std::string& path,
-                         unsigned audio_index, bool* joc, std::string* detail);
+                         unsigned audio_index, bool* joc, std::string* detail,
+                         double* matroska_duration);
 
 // ---- forced int24 delivery ------------------------------------------------
 //

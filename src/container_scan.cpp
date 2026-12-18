@@ -141,8 +141,24 @@ bool walk_boxes(const Window& file, std::uint64_t begin, std::uint64_t end,
 // One trak: is it an audio track, and which sample entry does it use?
 struct TrackInfo {
     bool audio = false;
+    double duration = 0;
     std::string format;
 };
+
+// mvhd and mdhd share these offsets. A movie can have other tracks that
+// continue after the E-AC-3 track has ended.
+double media_duration(const Window& file, std::uint64_t begin, std::uint64_t end) {
+    std::uint8_t h[32];
+    if (end - begin < 20 || !file.read(begin, h, 20) || h[0] > 1) return 0;
+    const bool wide = h[0] == 1;
+    if (wide && (end - begin < 32 || !file.read(begin, h, 32))) return 0;
+    const auto scale = be32(h + (wide ? 20 : 12));
+    const std::uint64_t ticks = wide
+        ? (static_cast<std::uint64_t>(be32(h + 24)) << 32) | be32(h + 28)
+        : be32(h + 16);
+    if (!scale || ticks == (wide ? UINT64_MAX : UINT32_MAX)) return 0;
+    return static_cast<double>(ticks) / scale;
+}
 
 bool scan_stbl(const Window& file, std::uint64_t begin, std::uint64_t end, TrackInfo* info) {
     return walk_boxes(file, begin, end, 0, [&](const std::string& type, std::uint64_t payload,
@@ -175,7 +191,9 @@ bool scan_minf(const Window& file, std::uint64_t begin, std::uint64_t end, Track
 bool scan_mdia(const Window& file, std::uint64_t begin, std::uint64_t end, TrackInfo* info) {
     return walk_boxes(file, begin, end, 0, [&](const std::string& type, std::uint64_t payload,
                                                 std::uint64_t box_end, std::size_t) {
-        if (type == "hdlr") {
+        if (type == "mdhd") {
+            info->duration = media_duration(file, payload, box_end);
+        } else if (type == "hdlr") {
             std::uint8_t head[12];
             if (file.read(payload, head, sizeof(head))) {
                 info->audio = fourcc(head + 8) == "soun";
@@ -236,26 +254,8 @@ Result scan_mp4(const Window& file, std::size_t max_bytes) {
                                   [&](const std::string& inner, std::uint64_t inner_payload,
                                       std::uint64_t inner_end, std::size_t) {
                                       if (inner == "mvhd") {
-                                          // version(1) flags(3) then either
-                                          // creation/modification/timescale/duration (32-bit)
-                                          // or the 64-bit variant.
-                                          std::uint8_t header[32];
-                                          if (file.read(inner_payload, header, sizeof(header))) {
-                                              const bool wide = header[0] == 1;
-                                              const std::uint32_t timescale =
-                                                  wide ? be32(header + 20) : be32(header + 12);
-                                              const std::uint64_t duration =
-                                                  wide ? ((static_cast<std::uint64_t>(
-                                                               be32(header + 24))
-                                                           << 32) |
-                                                          be32(header + 28))
-                                                       : be32(header + 16);
-                                              if (timescale != 0) {
-                                                  result.duration_seconds =
-                                                      static_cast<double>(duration) /
-                                                      static_cast<double>(timescale);
-                                              }
-                                          }
+                                          result.duration_seconds =
+                                              media_duration(file, inner_payload, inner_end);
                                           return true;
                                       }
                                       if (inner != "trak") return true;
@@ -269,6 +269,8 @@ Result scan_mp4(const Window& file, std::size_t max_bytes) {
                                       if (is_audio_sample_entry(info.format)) {
                                           result.eac3 = true;
                                           result.audio_index = audio_seen;
+                                          if (info.duration > 0)
+                                              result.duration_seconds = info.duration;
                                           result.codec = info.format;
                                       } else if (is_ac3_sample_entry(info.format)) {
                                           result.codec = info.format;
@@ -404,7 +406,7 @@ Result scan_matroska(const Window& file, std::size_t max_bytes) {
                             for (std::size_t i = 0; i < child_size; ++i) {
                                 scale = (scale << 8) | data[child_payload + i];
                             }
-                            if (scale != 0) timestamp_scale_ns = scale;
+                            if (scale != 0) timestamp_scale_ns = static_cast<double>(scale);
                         } else if (child_id == 0x4489u && (child_size == 4 || child_size == 8)) {
                             // Duration is a big-endian float: 4 or 8 bytes, both occur.
                             const std::uint8_t* field = data.data() + child_payload;

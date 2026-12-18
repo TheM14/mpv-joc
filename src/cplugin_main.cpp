@@ -320,7 +320,8 @@ struct Plugin {
         std::string detail;
         if (!joc_decode::probe_container_joc(config.core_dll, config.ffmpeg, path,
                                              container.audio_index, &verdict,
-                                             &detail)) {
+                                             &detail, container.kind == joc_container::Kind::kMatroska
+                                                 ? duration : nullptr)) {
             // A failed probe is not evidence that the track is non-JOC.  Keep the
             // existing JOC path instead of stealing a possibly-JOC file for PCM.
             joc_log::line("probe: cannot examine container %s track %u (%s); leaving it alone",
@@ -342,7 +343,7 @@ struct Plugin {
         }
         settings->input_kind = joc_decode::InputKind::kContainer;
         settings->audio_index = container.audio_index;
-        *duration = container.duration_seconds;
+        if (!(*duration > 0)) *duration = container.duration_seconds;
         joc_log::line("probe: %s carries JOC in audio track %u (%.3f s)", path.c_str(),
                       container.audio_index, *duration);
         return true;
