@@ -1,16 +1,14 @@
 #!/usr/bin/env python3
 """Apply the ad_joc integration to an mpv source tree by anchors.
 
-A unified diff breaks when upstream moves lines around; this edits the same
-six places by their surrounding text instead, and is idempotent, so it can be
-re-run on any mpv revision.  If an anchor is gone, the call fails before
-touching anything: that is the moment a human has to look at what upstream
-changed.
+Validate the integration anchors before updating the private mpv build copy.
+The decoder overlay is applied together with the six upstream file edits.
 
 Usage: apply_edits.py <mpv-source-dir>
 """
 import os
 import sys
+from pathlib import Path
 
 MESON_OPTION = ("option('joc-core-dir', type: 'string', value: '', "
                 "description: 'Directory holding joc_core.lib: builds the E-AC-3 JOC decoder (ad_joc)')")
@@ -104,8 +102,8 @@ def add_after(tree, rel, anchor, block, what):
     if block.strip() in s:
         return
     i = s.find(anchor)
-    if i < 0:
-        raise SystemExit("%s: anchor for %s not found" % (rel, what))
+    if s.count(anchor) != 1:
+        raise SystemExit("%s: missing or ambiguous anchor for %s" % (rel, what))
     eol = eol_of(s)
     j = i + len(anchor)
     tree.put(rel, s[:j] + eol + block.replace("\n", eol) + s[j:])
@@ -116,14 +114,16 @@ def add_before(tree, rel, anchor, block, what):
     if block.strip() in s:
         return
     i = s.find(anchor)
-    if i < 0:
-        raise SystemExit("%s: anchor for %s not found" % (rel, what))
+    if s.count(anchor) != 1:
+        raise SystemExit("%s: missing or ambiguous anchor for %s" % (rel, what))
     eol = eol_of(s)
     tree.put(rel, s[:i] + block.replace("\n", eol) + eol + s[i:])
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else "."
+    if len(sys.argv) != 2:
+        raise SystemExit("expected a private mpv source directory")
+    root = sys.argv[1]
     tree = Tree(root)
 
     for rel in ("meson.options", "meson.build", "filters/f_decoder_wrapper.c",
@@ -180,6 +180,13 @@ def main():
               "    struct ad_lavc_params *ad_lavc_params;",
               "    struct ad_joc_params *ad_joc_params;", "ad_lavc field")
 
+    overlay = Path(__file__).resolve().parents[1] / "files/audio/decode"
+    for name in ("ad_joc.c", "ad_joc.h", "joc_eac3.c", "joc_eac3.h",
+                 "joc_core.h", "joc_stream.h", "joc_version.h"):
+        rel = "audio/decode/" + name
+        if (Path(root) / rel).exists():
+            tree.read(rel)
+        tree.put(rel, (overlay / name).read_text(encoding="utf-8"))
     tree.write_all()
     print("apply_edits: mpv tree updated")
 

@@ -1,0 +1,18 @@
+{
+  "mpv": {
+    "source": "https://github.com/mpv-player/mpv",
+    "release": "https://github.com/mpv-player/mpv/releases/tag/v0.42.0",
+    "checked": "2026-12-18",
+    "version": "v0.42.0",
+    "commit": "b0841e8c4d156b8403dc1876c4cbd9011eb583f3",
+    "zip_sha256": "3482272187fbcf657c3759eba67daaf955bad067d4865e42627b3f3b0a6632fe"
+  },
+  "dekophony": {
+    "source": "https://github.com/TheM14/Dekophony",
+    "version": "v2.0.0",
+    "commit": "bfb37747e04d0f10e1ea4863e457e25ddde1cb46",
+    "zip_sha256": "6fdc5d467c66ccd81190db70ca1cef341da60addfcfadf3074d5bd27db651b69",
+    "abi": 8,
+    "modules": ["core", "eac3", "joc", "multichannel_pcm", "equal_power", "rosella", "atmos_master"]
+  }
+}
