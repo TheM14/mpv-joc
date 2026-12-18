@@ -293,7 +293,7 @@ struct Plugin {
 
     bool probe(const std::string& path, joc_decode::Settings* settings, double* duration) {
         const std::uint64_t tag_bytes = leading_tag_bytes(path);
-        const joc_decode::FileProbe bare = joc_decode::probe_file(path, 0, tag_bytes);
+        const joc_decode::FileProbe bare = joc_decode::probe_file(config.core_dll, path, 0, tag_bytes);
         if (bare.readable && bare.joc) {
             settings->input_kind = joc_decode::InputKind::kBare;
             settings->stream_start_bytes = tag_bytes;
@@ -318,7 +318,8 @@ struct Plugin {
         }
         bool verdict = false;
         std::string detail;
-        if (!joc_decode::probe_container_joc(config.ffmpeg, path, container.audio_index, &verdict,
+        if (!joc_decode::probe_container_joc(config.core_dll, config.ffmpeg, path,
+                                             container.audio_index, &verdict,
                                              &detail)) {
             // A failed probe is not evidence that the track is non-JOC.  Keep the
             // existing JOC path instead of stealing a possibly-JOC file for PCM.

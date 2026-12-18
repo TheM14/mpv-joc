@@ -24,7 +24,7 @@ struct Config {
     unsigned object_delay_samples = 1473;
     unsigned native_threads = 0;
     std::string ffmpeg = "ffmpeg";
-    std::string core_dll;           // empty: <plugin dir>\\joc_core.dll
+    std::string core_dll;           // empty: <plugin dir>\\dekophony_core.dll
     // auto: leave mpv's audio output alone; yes: force the WASAPI AO.
     std::string wasapi = "auto";
     bool exclusive = false;

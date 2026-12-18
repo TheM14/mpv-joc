@@ -1,9 +1,7 @@
 /*
  * MIT License, Copyright (c) 2026 TheM14
  *
- * Derived from the upstream project's eac3_scan.cpp (JustOneCacophony),
- * rewritten in C.
- * See LICENSE-MIT.
+ * Shared AC-3 and E-AC-3 packet framing for the two mpv adapters.
  */
 
 #include <string.h>

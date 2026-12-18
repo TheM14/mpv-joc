@@ -1,9 +1,7 @@
 /*
  * MIT License, Copyright (c) 2026 TheM14
  *
- * Derived from the upstream project's eac3_scan.cpp (JustOneCacophony),
- * rewritten in C.
- * See LICENSE-MIT.
+ * Shared AC-3 and E-AC-3 packet framing for the two mpv adapters.
  */
 
 /* E-AC-3 syncframe walking, sized for the audio decoder in ad_joc.c.
@@ -18,6 +16,10 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 struct joc_eac3_header {
     size_t frame_bytes;
@@ -38,3 +40,7 @@ size_t joc_eac3_frame_header_at(const uint8_t *data, size_t size, size_t offset,
  * arrive. */
 size_t joc_eac3_audio_frame_bytes(const uint8_t *data, size_t size, size_t offset,
                                   int end_of_stream);
+
+#ifdef __cplusplus
+}
+#endif

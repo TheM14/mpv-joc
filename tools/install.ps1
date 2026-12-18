@@ -1,32 +1,29 @@
 param(
     [Parameter(Mandatory=$true)][string]$MpvDir,
     [string]$Hrtf = "",
-    [string]$BuildDir = (Join-Path $PSScriptRoot "..\build"),
+    [string]$BuildDir = (Join-Path $PSScriptRoot "..\build\windows"),
     [string]$Configuration = "Release"
 )
 $ErrorActionPreference = 'Stop'
-$mpv = (Resolve-Path $MpvDir).Path
+$mpv = (Resolve-Path -LiteralPath $MpvDir).Path
 $plugin = Join-Path $BuildDir "$Configuration\joc_mpv.dll"
-if (-not (Test-Path $plugin)) { $plugin = Join-Path $BuildDir "joc_mpv.dll" }
-if (-not (Test-Path $plugin)) { throw "joc_mpv.dll not found under $BuildDir; run tools/build.ps1 first" }
-$core = Join-Path (Split-Path $plugin) "joc_core.dll"
-if (-not (Test-Path $core)) { throw "joc_core.dll not found next to the plugin; build with -JocCoreSource or copy it there" }
-
+$lock = Get-Content (Join-Path $PSScriptRoot '..\deps.lock.json') -Raw | ConvertFrom-Json
+$libraries = foreach ($name in $lock.dekophony.modules) {
+    Join-Path $BuildDir "$Configuration\dekophony_$name.dll"
+}
+foreach ($path in @($plugin) + $libraries) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
+}
+if ($Hrtf -and ($Hrtf -notmatch '\.personalized_headphone$' -or !(Test-Path -LiteralPath $Hrtf -PathType Leaf))) {
+    throw "Specify a .personalized_headphone model"
+}
 $scripts = Join-Path $mpv "scripts"
 New-Item -ItemType Directory -Force -Path $scripts | Out-Null
-Copy-Item $plugin (Join-Path $scripts "joc_mpv.dll") -Force
-Copy-Item $core (Join-Path $mpv "joc_core.dll") -Force
-Write-Output "installed $(Join-Path $scripts 'joc_mpv.dll')"
-Write-Output "installed $(Join-Path $mpv 'joc_core.dll')"
-
-if ($Hrtf -ne "") {
+Copy-Item -LiteralPath $plugin -Destination $scripts -Force
+Copy-Item -LiteralPath $libraries -Destination $mpv -Force
+if ($Hrtf) {
     $target = Join-Path $mpv "HRTF"
     New-Item -ItemType Directory -Force -Path $target | Out-Null
-    $name = if ($Hrtf -match "personalized_headphone$") { "binaural.personalized_headphone" } else { "binaural.sofa" }
-    Copy-Item $Hrtf (Join-Path $target $name) -Force
-    Write-Output "installed $(Join-Path $target $name)"
+    Copy-Item -LiteralPath $Hrtf -Destination (Join-Path $target "binaural.personalized_headphone") -Force
 }
-
-Write-Output ""
-Write-Output "add this line to $(Join-Path $mpv 'mpv.conf'):"
-Write-Output "  script-opts=joc-output=binaural,joc-hrtf-source=sofa"
+Write-Output "Installed joc_mpv.dll and Dekophony in $mpv"

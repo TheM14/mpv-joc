@@ -1,17 +1,5 @@
-// Decode engine: E-AC-3 JOC file -> rendered PCM, without any host-specific types.
-//
-// Kept free of fb2k headers on purpose: the same code is what a headless harness
-// drives when the output has to be compared byte for byte against joc_cli.
-//
-// Two inputs are needed to render, and they come from different places:
-//   * the E-AC-3 syncframes -- the metadata stream -- read straight from the file;
-//   * the 5.1 core PCM of those same frames -- the rendering core does not decode
-//     the core (it has no AC-3 decoder at all), so ffmpeg produces it.
-//
-// The core is the C++ kernel under kernel/, compiled into this component and called
-// through its public C API via the CoreApi table.  No DLL is shipped or loaded: the
-// table is filled with the linked entry points and start-up only checks the ABI
-// version.
+// mpv supplies the input selection. FFmpeg decodes the bed, and the dynamically
+// loaded Dekophony streaming API renders the paired metadata and PCM.
 #pragma once
 
 #include <cstddef>
@@ -73,7 +61,7 @@ struct Settings {
     std::uint32_t object_delay_samples = 1473;
     std::uint32_t native_threads = 0;
     std::string ffmpeg_path = "ffmpeg";
-    // Where joc_core.dll lives; empty means the renderer's default lookup
+    // Where dekophony_core.dll lives; empty means the renderer's default lookup
     // (the plugin's own directory first).
     std::string core_path;
     // Bytes in front of the first syncframe -- a leading ID3v2 tag.  The renderer
@@ -94,7 +82,7 @@ struct Settings {
     // hands the samples on, and the quantisation happens once, where the format is
     // decided (see pack_int24 below).  It exists because the streaming interface
     // has no int24 output -- the core's int24 rule lives in its file-writing path
-    // (kernel/src/io/wav_writer.cpp), which the component cannot reach, so the
+    // (signed 24-bit WAV), which the component cannot reach, so the
     // rule is reproduced here instead.  Out-of-range samples follow the core's
     // JOC_CLIP_CONTINUE policy: truncated to the edge, and reported.
     bool force_int24 = false;
@@ -152,7 +140,8 @@ struct FileProbe {
 // Walks the file's syncframes.  Cheap enough for a Media Library scan: it only
 // does pointer arithmetic over the stream, no decoding, no HRTF work.  The walk
 // starts at `start_offset`, which is where the stream begins behind a tag area.
-FileProbe probe_file(const std::string& path, std::size_t max_scan_bytes = 0,
+FileProbe probe_file(const std::string& core_path, const std::string& path,
+                     std::size_t max_scan_bytes = 0,
                      std::uint64_t start_offset = 0);
 
 // Decides whether the E-AC-3 track of a container file carries JOC, without
@@ -160,13 +149,14 @@ FileProbe probe_file(const std::string& path, std::size_t max_scan_bytes = 0,
 // so the syncframes are the stored ones) and the same bitstream test is applied.
 // The verdict is cached per file, because the information and the decode pass would
 // otherwise each launch ffmpeg for it.
-bool probe_container_joc(const std::string& ffmpeg_path, const std::string& path,
+bool probe_container_joc(const std::string& core_path, const std::string& ffmpeg_path,
+                         const std::string& path,
                          unsigned audio_index, bool* joc, std::string* detail);
 
 // ---- forced int24 delivery ------------------------------------------------
 //
 // The core's own int24 rule, reproduced byte for byte from
-// kernel/src/io/wav_writer.cpp: clip to [-1, 1], multiply by 8388607, truncate
+// signed 24-bit WAV: clip to [-1, 1], multiply by 8388607, truncate
 // toward zero (the core's comment: the int32 conversion is "identical to NumPy's
 // float32 -> int32 cast after clipping"), write the low three bytes, little
 // endian; a non-finite sample becomes 0, exactly as the core writes it.
