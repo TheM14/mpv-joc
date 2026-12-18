@@ -13,10 +13,14 @@ script-opt=joc-layout=2.0
 # script-opt=joc-mode=mid
 # script-opt=joc-rosella-filterbank=public
 
-# Set joc-ffmpeg if ffmpeg.exe is not on PATH.
-# PCM takeover requires FFmpeg with libsoxr and a Rosella model.
+# Only PCM takeover uses ffmpeg.exe. JOC decoding is native.
+# For PCM, use FFmpeg with libsoxr and a Rosella model.
 # script-opt=joc-ffmpeg=D:/Audio/ffmpeg/bin/ffmpeg.exe
 # script-opt=joc-pcm=yes
+
+# Optional Dolby Dialnorm for JOC tracks only (default: no).
+# Target dialogue level is -31 dBFS. Dynamic range compression stays off.
+# script-opt=joc-dialnorm=yes
 
 # Optional output settings. Exclusive mode depends on your device.
 # script-opt=joc-gain-db=-3
