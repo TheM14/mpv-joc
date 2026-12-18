@@ -4,7 +4,7 @@
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨，支持耳机双耳渲染和最高 9.1.6 声道的扬声器输出。
 
-FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.1.0) 结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。
+[Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
 
 ## 接入方式
 
@@ -29,7 +29,7 @@ FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree
 
 ### 使用现有 mpv
 
-1. 准备支持 `cplugins` 的 64 位 mpv，以及可执行的 [FFmpeg](https://ffmpeg.org/download.html)。在 PowerShell 运行 `ffmpeg -version` 检查。如果找不到，按[配置示例](config/cplugin-mpv.conf.example)设置 `joc-ffmpeg`。
+1. 准备支持 `cplugins` 的 64 位 mpv。播放 JOC 无需安装 `ffmpeg.exe`。
 2. 将 **`mpv-joc-cplugin-windows-x64`** 解压到 mpv 正在使用的配置目录，保留子目录结构。通常是 `%APPDATA%\mpv`。若 `mpv.exe` 旁已存在 `portable_config`，使用该目录。自定义目录见 [mpv 手册](https://mpv.io/manual/stable/#files-on-windows)。
 3. 在该目录的 `mpv.conf` 中加入下方两行，保存后重启 mpv，打开文件。
 
@@ -59,7 +59,7 @@ mpv/
 
 ### 使用内置解码器的 mpv
 
-将 **`mpv-ad-joc-windows`** 解压到独立目录，保留 `mpv.exe`、`mpv.com`、`libmpv-2.dll` 和配套 DLL。可先跳过现有配置试播，原生版无需另装 `ffmpeg.exe`。
+将 **`mpv-ad-joc-windows`** 解压到独立目录，保留 `mpv.exe`、`mpv.com`、`libmpv-2.dll`、`mpv_joc_eac3.dll` 和其他配套 DLL。可先跳过现有配置试播。
 
 ```powershell
 .\mpv.com --no-config --ad=joc `
@@ -83,7 +83,7 @@ ad-joc-layout=2.0
 建议用 `.eac3`、`.ec3` 裸流，或 MP4 / MOV（含 `.m4a`）、Matroska（`.mkv`、`.mka`）里的 E-AC-3 JOC 音轨。扩展名、Atmos 标记或播放器显示的 `eac3` 都不足以判断该轨是否包含 JOC。
 
 - **插件**检查容器中找到的第一条 E-AC-3 音轨。打开 mpv 音轨列表，确认已选中 `JOC 2.0` 或 `JOC binaural` 等外部音轨。`joc_decoder.log` 中的 `is a JOC stream` 或 `carries JOC in audio track` 表示识别成功，`attach:` 记录挂载结果。普通 PCM 接管也会出现带 `JOC` 前缀的轨名，可从 `probe:` 区分。插件只读取本地文件，通过 `127.0.0.1` 将渲染后的 WAV 交给 mpv。
-- **原生版**保留原音轨，用 mpv 音轨菜单或 `--aid=2` 选择目标轨。查看 `--log-file=mpv-joc.log` 生成的日志，确认所选轨为 `eac3`，且出现 `Opening decoder joc` 和对应的 `renderer:`。普通 E-AC-3 也会初始化渲染器，随后若出现 `carries no JOC metadata`，说明已回退到常规解码。较长的 JOC 音轨还可看到 `samples_out` 持续增加。
+- **原生版**保留原音轨，用 mpv 音轨菜单或 `--aid=2` 选轨。查看 `--log-file=mpv-joc.log` 生成的日志，`bed: native E-AC-3` 表示 Dekophony 正在解码，`renderer:` 显示输出模式。若出现 `carries no JOC metadata`，说明已回退到 mpv 常规解码。
 
 例如，文件有普通话 AAC 和英语 E-AC-3 两条音轨，后者在插件日志中可能是 `audio track 1`（从 0 开始），在 mpv 中是 `--aid=2`。切换 mpv 音轨可以听原声，但不会更换插件探测的源轨。若有多条 E-AC-3，建议用原生版选轨。
 
@@ -129,9 +129,12 @@ ad-joc-binaural=yes
 | `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，或指定模型文件的完整路径。 |
 | `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。 |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | 默认 `public`（`1`），另有 `captured`（`2`）。 |
+| `joc-dialnorm` | `ad-joc-dialnorm` | `no`，开启后对白目标电平为 −31 dBFS。 |
 | `joc-gain-db` | `ad-joc-gain-db` | `0` dB，负值衰减。原生版范围 −60 至 +12 dB。 |
 | `joc-int24` | `ad-joc-int24` | `no`，开启后按 24 位量化。 |
 | `joc-pcm` | `ad-joc-pcm` | `no`，控制[普通音频接管](#普通音频接管)。 |
+
+**Dolby Dialnorm** 根据码流标注的对白响度，在渲染前统一调整 5.1、7.1 或 5.1.2 基础音频的所有声道。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
 
 默认输出 float32。开启 24 位量化后，插件交付 24 位整数 WAV，原生版将量化后的样本以 float32 交给 mpv。
 
@@ -141,7 +144,7 @@ ad-joc-binaural=yes
 | 插件键 | 默认值 | 作用 |
 |:---|:---|:---|
 | `joc-enabled` | `yes` | 设为 `no` 停止探测和挂轨。 |
-| `joc-ffmpeg` | `ffmpeg` | FFmpeg 可执行文件名或完整路径。 |
+| `joc-ffmpeg` | `ffmpeg` | 仅供普通音频接管使用。可填程序名或完整路径。 |
 | `joc-core` | 留空 | `dekophony_core.dll` 路径。默认依次查找插件目录和上一级目录。 |
 | `joc-wasapi` | `auto` | `yes` 请求 WASAPI，`auto` 和 `no` 沿用 mpv 的选择。 |
 | `joc-exclusive` | `no` | `yes` 请求 `audio-exclusive=yes`，需要设备支持。 |
@@ -162,10 +165,10 @@ ad-joc-binaural=yes
 
 ## 普通音频接管
 
-只听 JOC 时保持关闭。开启后，Dekophony 将 2.0、5.1、7.1 输入按固定声源渲染。即使输入是 TrueHD，也只处理解码后的声道，无法还原其中的 Atmos 对象。
+只听 JOC 时保持关闭。开启后，FFmpeg 解码普通音频，Dekophony 将 2.0、5.1、7.1 输入按固定声源渲染。即使输入是 TrueHD，也只处理解码后的声道，无法还原其中的 Atmos 对象。E-AC-3 仍按 JOC 元数据决定是否接管。
 
-- **插件**可尝试 WAV、FLAC、MP3、AAC、Opus、AC-3、DTS、TrueHD 等[文件](src/cplugin_main.cpp)和未识别出 JOC 的受支持容器。它使用 FFmpeg 的 `libsoxr`，先将**第一条音轨**（`0:a:0`）整轨解码为 48 kHz float32 临时 WAV，要求解码后为 2、6 或 8 声道。八声道每分钟约占 88 MiB。启动可能较慢，即使选了扬声器也会使用双耳模型。
-- **原生版**对[已注册的编码](fork/files/audio/decode/ad_joc.c)按当前选轨边解码边渲染，双耳和扬声器均可用。2、6、8 声道以外的输入先转换为立体声。普通 E-AC-3 即使打开接管，也走 JOC 探测与常规解码回退流程。
+- **插件**支持 WAV、FLAC、MP3、AAC、Opus、AC-3、DTS、TrueHD 等[文件](src/cplugin_main.cpp)及未检测到 E-AC-3 音轨的受支持容器。需另装带 `libsoxr` 的 [FFmpeg](https://ffmpeg.org/download.html)，可用 `joc-ffmpeg` 指定路径。插件先将**第一条音轨**（`0:a:0`）整轨解码为 48 kHz float32 临时 WAV，要求解码后为 2、6 或 8 声道。八声道每分钟约占 88 MiB。启动可能较慢，即使选了扬声器也会使用双耳模型。
+- **原生版**使用随包的 libavcodec 和 libswresample，按当前选轨边解码边渲染[已注册的编码](fork/files/audio/decode/ad_joc.c)。双耳和扬声器均可用。2、6、8 声道以外的输入先转换为立体声。
 
 <a name="channels"></a>
 
@@ -198,8 +201,8 @@ ad-joc-binaural=yes
 | 现象 | 排查方法 |
 |---|---|
 | 找不到外部轨 | 查看 `joc_decoder.log` 是否有 `joc_mpv loaded`。检查是否禁用了脚本自动加载、配置目录是否正确、七个 DLL 是否齐全。`--no-config` 会跳过常规配置。 |
-| 插件已加载，仍播放原音轨 | 检查 `probe:`、`start:` 和 FFmpeg 诊断。确认源轨、模型、时长以及本机回环访问。容器探测失败时插件会让 mpv 继续播放。 |
-| FFmpeg 报选项或滤镜错误 | 用 `ffmpeg -hide_banner -h decoder=eac3` 检查 `drc_scale` 和 `target_level`。普通音频接管还需要支持 `libsoxr` 的 FFmpeg。 |
+| 插件已加载，仍播放原音轨 | 查看日志中的 `probe:` 和 `start:`，检查源轨、模型、时长和本机回环访问。容器探测失败时，mpv 继续播放原音轨。 |
+| 插件无法接管普通音频 | 检查 `joc-ffmpeg` 路径和双耳模型。运行 `ffmpeg -buildconf`，确认包含 `--enable-libsoxr`。 |
 | 未知的 `ad-joc-*` 选项 | 确认启动的是原生播放器。标准 mpv 使用插件配置。 |
 | 切换音轨后语言不对 | 插件的外部轨来自固定的源轨。切到原音轨，或改用原生版并指定 `aid`。 |
 | 跳转后开头与连续播放略有差异 | 跳转会重置渲染状态。原生解码器能获取的目标点之前的音频有限。比较时请从相同起点开始。 |

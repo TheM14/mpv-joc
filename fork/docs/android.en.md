@@ -2,7 +2,7 @@
 
 [简体中文](android.md) · [Project overview](../../README.en.md) · [Native decoder](../README.en.md) · [Example configuration](../mpv.conf.example) · [Local build](#build-on-linux)
 
-**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. CI has verified arm64 cross-compilation, JNI linking, the debug APK and its signature. Installation, real-time rendering performance, A/V sync and channel routing on a device remain untested.
+**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. It calls Dekophony’s native decoder through `libmpv_joc_eac3.so`. CI handles arm64 cross-compilation, JNI linking, debug APK packaging and signature checks. Installation, real-time rendering performance, A/V sync and channel routing on a device remain untested.
 
 ## Choose a download
 
@@ -62,5 +62,5 @@ bash fork/tools/android.sh build
 
 - `prepare` verifies the [locked sources](../../deps.lock.json), patches a private build copy and prepares SDK 36, Build Tools 36.0.0 and NDK r30. `dependencies` fetches and builds native dependencies. CI caches the dependency directory before installing mpv or Dekophony.
 - `build` compiles Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and verifies the signature with `apksigner verify`. No release key is required.
-- The [native library check](../../tools/check_android.py) runs before packaging and again inside the APK. It checks AArch64 architecture, the expected 17 libraries and their dependencies. These include `libplayer.so`, `libmpv.so`, seven FFmpeg libraries, seven Dekophony libraries and `libc++_shared.so`.
+- The [native library check](../../tools/check_android.py) runs before packaging and again inside the APK. It checks AArch64 architecture, the expected 18 libraries and their dependencies. These include `libplayer.so`, `libmpv.so`, `libmpv_joc_eac3.so`, seven FFmpeg libraries, seven Dekophony libraries and `libc++_shared.so`.
 - Outputs are in `build/arm64/artifacts/native/` and `build/arm64/artifacts/apk/`. Each includes `build-info.json`. Review [third-party notices](../../THIRD_PARTY_NOTICES.md) before redistribution.

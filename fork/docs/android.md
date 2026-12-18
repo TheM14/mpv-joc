@@ -2,7 +2,7 @@
 
 [English](android.en.md) · [项目首页](../../README.md) · [原生解码器](../README.md) · [配置示例](../mpv.conf.example) · [本地构建](#在-linux-上构建)
 
-**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`。CI 已完成 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。尚未在 Android 设备上验证安装、实时渲染性能、音画同步或声道输出。
+**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`，通过 `libmpv_joc_eac3.so` 调用 Dekophony 原生解码器。CI 负责 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。尚未在 Android 设备上验证安装、实时渲染性能、音画同步或声道输出。
 
 ## 选择安装包
 
@@ -62,5 +62,5 @@ bash fork/tools/android.sh build
 
 - `prepare` 校验[锁定的源码](../../deps.lock.json)，在构建副本中应用补丁，并准备 SDK 36、Build Tools 36.0.0 和 NDK r30。`dependencies` 获取并构建原生依赖。CI 只缓存安装 mpv 与 Dekophony 之前的依赖目录。
 - `build` 构建 Dekophony、libmpv 和 JNI，执行 `assembleAllstorageDebug` 与 `apksigner verify`。无需发布密钥。
-- [原生库检查](../../tools/check_android.py)在打包前和 APK 内各执行一次，核对 AArch64 架构、17 个库及其依赖关系。包括 `libplayer.so`、`libmpv.so`、七个 FFmpeg 库、七个 Dekophony 库和 `libc++_shared.so`。
+- [原生库检查](../../tools/check_android.py)在打包前和 APK 内各执行一次，核对 AArch64 架构、18 个库及其依赖关系。包括 `libplayer.so`、`libmpv.so`、`libmpv_joc_eac3.so`、七个 FFmpeg 库、七个 Dekophony 库和 `libc++_shared.so`。
 - 输出位于 `build/arm64/artifacts/native/` 和 `build/arm64/artifacts/apk/`，两处分别包含 `build-info.json`。分发前请阅读[第三方声明](../../THIRD_PARTY_NOTICES.md)。
