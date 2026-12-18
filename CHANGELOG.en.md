@@ -1,0 +1,29 @@
+# Changelog
+
+[简体中文](CHANGELOG.md) · [Installation and settings](README.en.md#start)
+
+## Unreleased
+
+### Upgrading
+
+- The Windows plugin, native player and Android decoder now use [Dekophony 2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0). When upgrading the Windows plugin, replace `scripts/joc_mpv.dll` and the seven `dekophony_*.dll` files in its parent directory together. Remove any previous `joc-core` override or point it to the matching `dekophony_core.dll`.
+- Binaural playback uses a user-supplied Rosella `.personalized_headphone` model. Check any existing `joc-hrtf` or `ad-joc-hrtf` setting. You can try JOC without a model in [speaker mode](README.en.md#start).
+
+### Playback fixes
+
+- The plugin selects the rendered track before playback begins and restores the previous mute state after probing. Closing a file releases active loopback connections and FFmpeg pipes.
+- The plugin serves the requested WAV byte range and prefers the target audio track's duration. It now handles partial FFmpeg pipe reads that previously left some 7.1 files with only a WAV header.
+- For ordinary audio takeover, the plugin uses the headphone model and labels the rendered track as binaural.
+- When falling back on regular E-AC-3, the native decoder replays all buffered probe packets before forwarding the end-of-stream signal. This fixes a stall on short tracks.
+
+### Rendering changes
+
+- [Ordinary audio takeover](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39) corrects the elevation of fixed sources and keeps valid samples in very short clips and partial final frames.
+- [Some 7.1 streams](https://github.com/TheM14/Dekophony/commit/285543b0b1096480c5e60c8e537a82f42cd671df) now route the LFE channel correctly when individual frames lack JOC metadata.
+- [Speaker rendering](https://github.com/TheM14/Dekophony/commit/e585346f0ea5e68d4005c787d7da63f34713f53d) clears residual state when restarting playback from the beginning.
+
+### Build and verification
+
+- The [dependency lock](deps.lock.json) pins mpv v0.42.0, Dekophony, mpv-android and key build dependencies separately. Builds patch a private copy of mpv and check compatibility with upstream HEAD separately.
+- Windows CI builds the plugin, mpv and libmpv and checks runtime dependencies and fallback playback. A new [comparison tool](tools/verify_parity.ps1) checks complete PCM recordings.
+- Android CI produces arm64 libraries and an `allstorage` debug APK, then checks the signature and bundled dependencies. Debug builds need no release signing key.

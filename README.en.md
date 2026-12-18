@@ -1,6 +1,6 @@
 # mpv-joc
 
-[简体中文](README.md) · [Get started](#start) · [Verify JOC playback](#check) · [Settings](#options) · [Channel order](#channels) · [Troubleshooting](#help) · [Build](#build)
+[简体中文](README.md) · [Get started](#start) · [Verify JOC playback](#check) · [Settings](#options) · [Channel order](#channels) · [Troubleshooting](#help) · [Build](#build) · [Changelog](CHANGELOG.en.md)
 
 **mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** tracks in mpv. FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) uses it with the JOC data and spatial metadata to reconstruct audio objects, then renders them to binaural stereo for headphones or up to 16 speaker channels (9.1.6). mpv handles synchronization, filtering and device output from the resulting 48 kHz PCM.
 

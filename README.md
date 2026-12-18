@@ -1,6 +1,6 @@
 # mpv-joc
 
-[English](README.en.md) · [安装与首次播放](#start) · [确认 JOC 生效](#check) · [设置](#options) · [声道顺序](#channels) · [常见问题](#help) · [构建](#build)
+[English](README.en.md) · [安装与首次播放](#start) · [确认 JOC 生效](#check) · [设置](#options) · [声道顺序](#channels) · [常见问题](#help) · [构建](#build) · [更新日志](CHANGELOG.md)
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨。FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) 结合 JOC 数据和空间元数据重建音频对象，再渲染成耳机双耳立体声或最多 16 声道（9.1.6）的扬声器音频。mpv 接收 48 kHz PCM，负责同步、滤镜和设备输出。
 
