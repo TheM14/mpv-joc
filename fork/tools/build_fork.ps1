@@ -12,7 +12,7 @@ $tools = Join-Path $repo 'tools'
 if (($MpvRef -or $DekophonySource) -and !$PSBoundParameters.ContainsKey('WorkDir')) {
     $WorkDir = Join-Path $repo 'build\development'
 }
-$pythonExe = (Get-Command $Python -CommandType Application).Source
+$pythonExe = (Get-Command $Python -CommandType Application -TotalCount 1).Source
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $sources = Join-Path $WorkDir sources
 if ($SkipBuild) {

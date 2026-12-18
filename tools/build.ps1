@@ -10,8 +10,8 @@ if (($MpvRef -or $DekophonySource) -and !$PSBoundParameters.ContainsKey('BuildDi
     $BuildDir = Join-Path $PSScriptRoot '..\build\development'
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$interpreter = (Get-Command $Python -CommandType Application).Source
-$cmake = Get-Command cmake -CommandType Application -ErrorAction SilentlyContinue
+$interpreter = (Get-Command $Python -CommandType Application -TotalCount 1).Source
+$cmake = Get-Command cmake -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
 if (!$cmake) {
     $finder = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $finder -version '[17.0,18.0)' -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
