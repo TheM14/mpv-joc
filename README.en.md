@@ -4,13 +4,14 @@
 
 **mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** tracks in mpv. FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) uses it with the JOC data and spatial metadata to reconstruct audio objects, then renders them to binaural stereo for headphones or up to 16 speaker channels (9.1.6). mpv handles synchronization, filtering and device output from the resulting 48 kHz PCM.
 
-| Use case | Integration | Key features |
+| Integration | Supported platforms | How it works |
 |---|---|---|
-| Play JOC in an existing Windows x64 build of mpv | [C plugin](#plugin) | Requires an mpv build with C plugin support and a separate FFmpeg executable. Adds the rendered audio as an external track. |
-| Switch audio languages or use surround speakers | [Native Windows x64 player](#native) | `ad_joc` handles the selected track and tells mpv where each speaker is. FFmpeg libraries are included. |
-| Test playback on Android | [arm64 debug APK](fork/docs/android.en.md) | Uses the mpv-android interface with `ad_joc` built in. The build and APK checks pass. Playback on a device is unverified. |
+| [`cplugin`](#plugin) | Windows x64 | Loads into an existing mpv build as a C plugin, runs a separate FFmpeg executable to decode the underlying audio and adds the rendered audio as an external track. |
+| [`ad_joc`](#native) | Windows x64, [Android arm64](fork/docs/android.en.md) (experimental) | Runs inside mpv as a built-in decoder, processing the selected track directly and preserving its timestamps. |
 
-Both Windows paths have been tested in mpv with 5.1 and 7.1 beds. The project renders JOC locally. It does not provide Atmos bitstream passthrough, TrueHD Atmos object decoding or master file export.
+Both integrations have been tested in mpv on Windows with 5.1 and 7.1 beds. The Android debug APK builds and passes signature verification. Playback on a device remains untested.
+
+The project renders JOC locally. It does not provide Atmos bitstream passthrough, TrueHD Atmos object decoding or master file export.
 
 <a name="start"></a>
 

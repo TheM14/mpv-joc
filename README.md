@@ -4,13 +4,14 @@
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨。FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) 结合 JOC 数据和空间元数据重建音频对象，再渲染成耳机双耳立体声或最多 16 声道（9.1.6）的扬声器音频。mpv 接收 48 kHz PCM，负责同步、滤镜和设备输出。
 
-| 使用场景 | 接入方式 | 主要特点 |
+| 接入方式 | 支持平台 | 工作方式 |
 |---|---|---|
-| 在现有的 Windows x64 版 mpv 中播放 JOC | [C 插件](#plugin) | 需要支持 C 插件的 mpv 和独立的 FFmpeg。渲染结果作为外部音轨播放。 |
-| 切换多语言音轨或使用多声道音箱 | [Windows x64 原生版](#native) | `ad_joc` 处理当前选中的音轨，并向 mpv 标明各声道的扬声器位置。包内含 FFmpeg 库。 |
-| 在 Android 设备上试用 | [arm64 调试 APK](fork/docs/android.md) | 沿用 mpv-android 界面，内置 `ad_joc`。已通过构建和 APK 校验，尚未实机验证。 |
+| [`cplugin`](#plugin) | Windows x64 | 作为 C 插件加载到现有 mpv，调用独立的 FFmpeg 解码基础音频，将渲染结果作为外部音轨播放。 |
+| [`ad_joc`](#native) | Windows x64、[Android arm64](fork/docs/android.md)（实验性） | 作为 mpv 内置解码器，直接处理当前选中的音轨，沿用原音轨的时间戳。 |
 
-Windows 两条路径都经过 mpv 实际播放测试，覆盖 5.1 和 7.1 基础音频。项目支持在本地渲染 JOC，不提供 Atmos 码流直通、TrueHD Atmos 对象解码或母版导出。
+两种接入方式均已在 Windows 上通过 mpv 实际播放测试，覆盖 5.1 和 7.1 基础音频。Android 调试 APK 已通过构建和签名校验，尚未实机验证。
+
+项目支持在本地渲染 JOC，不提供 Atmos 码流直通、TrueHD Atmos 对象解码或母版导出。
 
 <a name="start"></a>
 
