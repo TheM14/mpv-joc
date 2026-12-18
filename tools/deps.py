@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
@@ -35,11 +36,42 @@ def git(directory, *args):
     return subprocess.check_output(['git', '-C', directory, *args], text=True).strip()
 
 
+def checkout(target, spec):
+    target.mkdir(parents=True)
+    if not re.fullmatch('[0-9a-f]{40}', spec['commit']):
+        raise ValueError(f'Malformed commit ID for {target.name}')
+    git(target, 'init', '-q')
+    git(target, 'config', 'core.autocrlf', 'false')
+    git(target, 'remote', 'add', 'origin', spec['source'])
+    git(target, 'fetch', '-q', '--depth=1', 'origin', spec['commit'])
+    git(target, 'checkout', '-q', '--detach', 'FETCH_HEAD')
+    head = git(target, 'rev-parse', 'HEAD')
+    if head != spec['commit']:
+        raise ValueError(f'{target.name}: unexpected commit {head}')
+    if (target / '.gitmodules').is_file():
+        git(target, 'submodule', 'update', '--init', '--recursive', '--depth=1')
+    return head
+
+
 def download(source, target, expected=None):
     with urllib.request.urlopen(source, timeout=120) as src, target.open('wb') as dst:
         shutil.copyfileobj(src, dst)
     if expected is not None and sha(target) != expected:
         raise ValueError(f'Checksum mismatch for {source}')
+
+
+def android_archives(scripts):
+    # Versioned release tarballs still need a digest. Never pipe an unchecked
+    # HTTP response into tar, even for a version in upstream depinfo.sh.
+    for name, spec in LOCK['android']['archives'].items():
+        with tempfile.TemporaryDirectory(dir=scripts) as tmp:
+            tarball = Path(tmp) / 'archive'
+            download(spec['source'], tarball, spec['sha256'])
+            tree = Path(tmp) / 'tree'
+            with tarfile.open(tarball) as archive:
+                archive.extractall(tree, filter='data')
+            source, = tree.iterdir()
+            source.rename(scripts / 'deps' / name)
 
 
 def unpack(cache, tmp, spec):
@@ -64,7 +96,11 @@ def unpack(cache, tmp, spec):
             raise ValueError(f'{repo}: wrong archive commit')
         for entry in z.infolist():
             if entry.external_attr >> 28 == 10:
-                raise ValueError(f'Unexpected symlink {entry.filename}')
+                if not entry.filename.endswith('/app/src/main/jniLibs') or z.read(entry) != b'libs/':
+                    raise ValueError(f'Unexpected symlink {entry.filename}')
+                if sys.platform != 'win32':
+                    (tmp / entry.filename).symlink_to('libs', target_is_directory=True)
+                continue
             path = Path(z.extract(entry, tmp))
             if entry.external_attr >> 16 & 0o111:
                 path.chmod(0o755)
@@ -109,14 +145,49 @@ def prepare(root, name, ref=None):
         return target, spec
 
 
+def android_setup(root, mpv):
+    android = root / 'android'
+    with tempfile.TemporaryDirectory(dir=root) as staging:
+        unpack(root, Path(staging), LOCK['android']).rename(android)
+    wrapper = android / 'gradle/wrapper/gradle-wrapper.properties'
+    with wrapper.open('a') as f:
+        f.write('\ndistributionSha256Sum=' + LOCK['android']['gradle_sha256'] + '\n')
+    scripts = android / 'buildscripts'
+    versions = (scripts / 'include/depinfo.sh').read_text()
+    ffmpeg = LOCK['android']['dependencies']['ffmpeg']['version']
+    if f'v_ci_ffmpeg={ffmpeg}' not in versions.splitlines():
+        raise ValueError('Review the mpv-android FFmpeg pin')
+    shutil.copytree(mpv, scripts / 'deps/mpv')
+    path = scripts / 'scripts/mpv.sh'
+    content = path.read_text()
+    anchor = '-Dmanpage-build=disabled'
+    if content.count(anchor) != 1:
+        raise ValueError('mpv-android: review Meson arguments')
+    path.write_text(content.replace(anchor, anchor +
+                    ' -Dgpl=false -Ddekophony-dir="$prefix_dir" --wrap-mode=nodownload'))
+
+
 def main():
     cli = argparse.ArgumentParser()
     cli.add_argument('root', type=Path)
     cli.add_argument('--mpv-ref', help='development builds only')
     cli.add_argument('--dekophony-source', type=Path, help='development builds only')
+    cli.add_argument('--android', action='store_true')
+    cli.add_argument('--android-deps', action='store_true')
     args = cli.parse_args()
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=True)
+    if args.android_deps:
+        scripts = root / 'android/buildscripts'
+        gas = LOCK['android']['gas_preprocessor']
+        target = scripts / 'sdk/bin/gas-preprocessor.pl'
+        target.parent.mkdir(exist_ok=True, parents=True)
+        download(gas['source'], target, gas['sha256'])
+        target.chmod(0o755)
+        android_archives(scripts)
+        for name, spec in LOCK['android']['dependencies'].items():
+            checkout(scripts / 'deps' / name, spec)
+        return
     mpv, mpv_spec = prepare(root, 'mpv', args.mpv_ref)
     if args.dekophony_source:
         deko = args.dekophony_source.resolve(strict=True)
@@ -132,6 +203,9 @@ def main():
         'development': bool(args.dekophony_source or args.mpv_ref),
         'lock_sha256': sha(ROOT / 'deps.lock.json')
     }
+    if args.android:
+        android_setup(root, mpv)
+        record['android'] = LOCK['android']
     (root / 'build-info.json').write_text(json.dumps(record, indent=2) + '\n')
     paths = {'mpv': mpv.as_posix(), 'dekophony': deko.as_posix()}
     (root / 'paths.json').write_text(json.dumps(paths))
