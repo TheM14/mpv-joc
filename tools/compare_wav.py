@@ -1,39 +1,77 @@
-import struct, sys, array
+"""Hash the complete PCM payload without conversion, ignoring only WAV metadata."""
+import argparse
+import hashlib
+from pathlib import Path
+import struct
 
-def read_wav(path):
-    raw = open(path, "rb").read()
-    assert raw[:4] in (b"RIFF", b"RF64"), raw[:4]
-    position = 12
-    fmt = None
-    while position + 8 <= len(raw):
-        chunk = raw[position:position+4]
-        size = struct.unpack("<I", raw[position+4:position+8])[0]
-        body = raw[position+8:position+8+size]
-        if chunk == b"fmt ":
-            tag, channels, rate, _, _, bits = struct.unpack("<HHIIHH", body[:16])
-            fmt = (tag, channels, rate, bits)
-        elif chunk == b"data":
-            return fmt, (body if size != 0xFFFFFFFF else raw[position+8:])
-        position += 8 + size + (size & 1)
-    raise SystemExit("no data chunk in " + path)
 
-fmt_a, data_a = read_wav(sys.argv[1])
-fmt_b, data_b = read_wav(sys.argv[2])
-print("A", fmt_a, "bytes", len(data_a))
-print("B", fmt_b, "bytes", len(data_b))
-count = min(len(data_a), len(data_b))
-if fmt_a[1:4] != fmt_b[1:4] or count == 0:
-    print("FORMAT MISMATCH")
-    sys.exit(1)
-if data_a[:count] == data_b[:count]:
-    print("BIT-EXACT over", count, "bytes")
-else:
-    left = array.array("f"); left.frombytes(data_a[:count])
-    right = array.array("f"); right.frombytes(data_b[:count])
-    if fmt_a[3] == 32:
-        diff = max(abs(x - y) for x, y in zip(left, right))
-    else:
-        diff = max(abs(x - y) for x, y in zip(data_a[:count], data_b[:count]))
-    different = sum(1 for x, y in zip(data_a[:count], data_b[:count]) if x != y)
-    print("DIFFERENT", different, "of", count, "bytes, max |diff|", diff)
-    sys.exit(2)
+def layout(stream):
+    magic, length, wave = struct.unpack('<4sI4s', stream.read(12))
+    if magic not in (b'RIFF', b'RF64') or wave != b'WAVE':
+        raise ValueError('expected RIFF/RF64 WAVE')
+    actual = stream.seek(0, 2)
+    stream.seek(12)
+    fmt = payload = rf64_size = None
+    while stream.tell() < actual:
+        tag, size = struct.unpack('<4sI', stream.read(8))
+        start = stream.tell()
+        if tag == b'ds64' and magic == b'RF64':
+            length, rf64_size = struct.unpack('<QQ', stream.read(16))
+        elif tag == b'fmt ':
+            code, channels, rate, _, align, bits = struct.unpack('<HHIIHH', stream.read(16))
+            mask, valid = 0, bits
+            if code == 65534:
+                if size < 40:
+                    raise ValueError('incomplete extensible format')
+                _, valid, mask, code = struct.unpack('<HHII', stream.read(12))
+            if (code, bits) not in ((1, 16), (1, 24), (1, 32), (3, 32)) or not channels or \
+                    not rate or align != channels * bits // 8:
+                raise ValueError('invalid or unsupported PCM format')
+            fmt = (code, channels, rate, align, bits, valid, mask)
+        elif tag == b'data':
+            if payload is not None:
+                raise ValueError('multiple data chunks')
+            if size == 0xffffffff:
+                size = rf64_size
+            if not size:
+                raise ValueError('empty or unsized PCM')
+            payload = start, size
+        if start + size > actual:
+            raise ValueError(f'truncated {tag!r} chunk')
+        stream.seek(start + size + (size & 1))
+    if length + 8 != actual or not fmt or not payload or payload[1] % fmt[3]:
+        raise ValueError('inconsistent WAV size or incomplete audio frame')
+    stream.seek(payload[0])
+    return fmt, payload[1]
+
+
+def compare(left, right):
+    with Path(left).open('rb') as a, Path(right).open('rb') as b:
+        fa, na = layout(a)
+        fb, nb = layout(b)
+        ha, hb = hashlib.sha256(), hashlib.sha256()
+        first = None
+        for pos in range(0, max(na, nb), 1 << 20):
+            x = a.read(min(1 << 20, max(na - pos, 0)))
+            y = b.read(min(1 << 20, max(nb - pos, 0)))
+            ha.update(x)
+            hb.update(y)
+            if first is None and x != y:
+                first = pos + next((i for i, pair in enumerate(zip(x, y)) if pair[0] != pair[1]),
+                                   min(len(x), len(y)))
+    for name, fmt, size, h in [(left, fa, na, ha), (right, fb, nb, hb)]:
+        print(name, 'format', fmt, 'frames', size // fmt[3], 'SHA-256', h.hexdigest())
+    if fa != fb:
+        print('Different sample formats, layouts or rates')
+    elif first is not None:
+        print('First difference at byte', first, 'frame', first // fa[3],
+              'channel', (first % fa[3]) * 8 // fa[4] + 1)
+    return fa == fb and na == nb and first is None
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('left')
+    parser.add_argument('right')
+    args = parser.parse_args()
+    raise SystemExit(0 if compare(args.left, args.right) else 1)
