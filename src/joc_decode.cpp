@@ -916,9 +916,17 @@ bool Engine::Impl::resolve_bed_channels(std::string* error) {
         // The metadata stream has to run once to be sniffed; it is stopped again and
         // restarted from the beginning, which costs one extra ffmpeg spawn per track.
         if (!start_metadata(error)) return false;
-        const std::size_t got = eac3_pipe.read(buffer.data(), buffer.size());
+        // A pipe read can end inside the independent bed, before its dependent
+        // syncframe. Eight maximum-size syncframes cover the entire probe.
+        std::size_t filled = 0;
+        constexpr std::size_t limit = 8 * 4096;
+        while (filled < limit && config < 0) {
+            const auto got = eac3_pipe.read(buffer.data() + filled, limit - filled);
+            if (!got) break;
+            filled += got;
+            config = scan_config_idx(api, buffer.data(), filled);
+        }
         eac3_pipe.stop();
-        config = scan_config_idx(api, buffer.data(), got);
     } else {
         if (!eac3.is_open() && !eac3.open(input_path)) {
             if (error != nullptr) *error = "cannot open the input file";
@@ -931,6 +939,10 @@ bool Engine::Impl::resolve_bed_channels(std::string* error) {
             if (error != nullptr) *error = "cannot position the input file";
             return false;
         }
+    }
+    if (config < 0) {
+        if (error) *error = "cannot identify the JOC bed configuration";
+        return false;
     }
     bed_channels = seven_channel_config(config)
                        ? static_cast<std::size_t>(7u + 1u)
