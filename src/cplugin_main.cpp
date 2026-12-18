@@ -144,12 +144,19 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
         response->headers = "Content-Range: bytes */" + std::to_string(total) + "\r\n";
         return;
     }
+    const std::uint64_t last = request.has_range && request.has_range_end
+        ? std::min<std::uint64_t>(request.range_end, total - 1) : total - 1;
+    if (last < start) {
+        response->status = 416;
+        response->headers = "Content-Range: bytes */" + std::to_string(total) + "\r\n";
+        return;
+    }
     response->status = request.has_range ? 206 : 200;
     response->headers = "Content-Type: audio/wav\r\n";
     response->headers += "Accept-Ranges: bytes\r\n";
     if (request.has_range) {
         response->headers += "Content-Range: bytes " + std::to_string(start) + "-" +
-                             std::to_string(total - 1) + "/" + std::to_string(total) + "\r\n";
+                             std::to_string(last) + "/" + std::to_string(total) + "\r\n";
     }
     if (stream->verbose) {
         joc_log::line("http: %s %s from %llu of %llu", request.method.c_str(),
@@ -157,13 +164,8 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
                       static_cast<unsigned long long>(total));
     }
     const unsigned generation = stream->generation.fetch_add(1) + 1;
-    const std::uint64_t last =
-        (request.has_range && request.has_range_end)
-            ? std::min<std::uint64_t>(request.range_end, total - 1)
-            : total - 1;
     response->stream = [stream, start, last, header_size, total, generation](
                            joc_mpv::ResponseWriter& writer) {
-        const unsigned frame_bytes = stream->source->bytes_per_frame();
         std::vector<std::uint8_t> buffer(stream->write_bytes);
         std::uint64_t offset = start;
         // The WAV header is one chunk of its own: from the first data byte on,
@@ -179,7 +181,6 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
             if (stream->generation.load() != generation) break;
             std::size_t want = static_cast<std::size_t>(
                 std::min<std::uint64_t>(buffer.size(), last + 1 - offset));
-            want -= want % frame_bytes;
             if (want == 0) break;
             std::string error;
             const std::size_t got =
