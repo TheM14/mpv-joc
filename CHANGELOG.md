@@ -6,20 +6,21 @@
 
 ### 升级说明
 
-- Windows 和 Android 构建均使用 [Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0)。`cplugin` 仍需外部 FFmpeg，`ad_joc` 继续使用 mpv 的 libavcodec 解码基础音频。
+- Windows 和 Android 均改用 [Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) 原生解码 E-AC-3 JOC。插件播放 JOC 无需 `ffmpeg.exe`。普通音频接管仍使用 FFmpeg，无 JOC 的 E-AC-3 交给 mpv 常规解码。
 - 升级 Windows 插件时，请同时替换 `scripts/joc_mpv.dll` 和上一级目录的七个 `dekophony_*.dll`。若曾手动指定 `joc-core`，请移除该设置或更新到配套的 `dekophony_core.dll`。
 - 双耳渲染使用用户提供的 Rosella `.personalized_headphone` 模型。已有配置请核对 `joc-hrtf` 或 `ad-joc-hrtf`。没有模型时可先使用[扬声器模式](README.md#安装与首次播放)试听 JOC。
 
 ### 播放修复
 
-- 插件在播放开始前选择渲染轨，并在探测后恢复原静音状态。关闭文件时释放活动的回环连接和 FFmpeg 管道。
-- 插件按请求返回 WAV 字节范围，并优先采用目标音轨的时长。修复了部分 7.1 文件在 FFmpeg 分段读取时只能得到 WAV 头的问题。
+- 插件在播放开始前选择渲染轨，并在探测后恢复原静音状态。关闭文件时释放回环连接并停止容器读取。
+- 插件按请求返回 WAV 字节范围，优先采用目标音轨的时长，并修复了部分 7.1 文件只能得到 WAV 头的问题。
 - 插件接管普通音频时使用双耳模型，轨名也显示实际的双耳输出。
 - 原生解码器在普通 E-AC-3 回退时，依次交还探测期间缓存的包和流结束信号，修复短音频可能停住的问题。
 - 修复原生版在运行 `mpv --list-options` 或通过 libmpv 查询 `ad-joc-rosella-filterbank` 默认值时触发的断言。默认滤波器组仍为 `public`。
 
 ### 渲染变化
 
+- 两种接入方式均支持 Dolby Dialnorm，默认关闭。使用 `joc-dialnorm` 或 `ad-joc-dialnorm` 可按 −31 dBFS 的对白目标电平调整 5.1、7.1 和 5.1.2 JOC 基础音频。
 - [普通音频接管](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39)修正了固定声源的高度和末帧处理，保留极短音频和曲尾的有效采样。
 - [部分 7.1 音轨](https://github.com/TheM14/Dekophony/commit/285543b0b1096480c5e60c8e537a82f42cd671df)中个别帧缺少 JOC 元数据时，低频效果声道的映射已修正。
 - [扬声器模式](https://github.com/TheM14/Dekophony/commit/e585346f0ea5e68d4005c787d7da63f34713f53d)从头重播时会清除上次渲染的残留状态。

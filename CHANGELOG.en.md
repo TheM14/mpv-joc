@@ -6,20 +6,21 @@
 
 ### Upgrading
 
-- Windows and Android builds now use [Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0). The `cplugin` still requires a separate FFmpeg executable. The `ad_joc` decoder continues to use mpv's libavcodec for the underlying audio.
+- Windows and Android now use [Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) to decode E-AC-3 JOC natively. The plugin plays JOC without `ffmpeg.exe`. Ordinary PCM takeover still uses FFmpeg. E-AC-3 without JOC stays with mpv’s regular decoder.
 - When upgrading the Windows plugin, replace `scripts/joc_mpv.dll` and the seven `dekophony_*.dll` files in its parent directory together. Remove any previous `joc-core` override or point it to the matching `dekophony_core.dll`.
 - Binaural playback uses a user-supplied Rosella `.personalized_headphone` model. Check any existing `joc-hrtf` or `ad-joc-hrtf` setting. You can try JOC without a model in [speaker mode](README.en.md#installation-and-first-playback).
 
 ### Playback fixes
 
-- The plugin selects the rendered track before playback begins and restores the previous mute state after probing. Closing a file releases active loopback connections and FFmpeg pipes.
-- The plugin serves the requested WAV byte range and prefers the target audio track's duration. It now handles partial FFmpeg pipe reads that previously left some 7.1 files with only a WAV header.
+- The plugin selects the rendered track before playback begins and restores the previous mute state after probing. Closing a file releases active loopback connections and stops the container reader.
+- The plugin serves the requested WAV byte range and prefers the target audio track’s duration. It fixes an issue where some 7.1 files produced only a WAV header.
 - For ordinary audio takeover, the plugin uses the headphone model and labels the rendered track as binaural.
 - When falling back on regular E-AC-3, the native decoder replays all buffered probe packets before forwarding the end-of-stream signal. This fixes a stall on short tracks.
 - Fixed an assertion in native builds when running `mpv --list-options` or querying the default value of `ad-joc-rosella-filterbank` through libmpv. The default filterbank remains `public`.
 
 ### Rendering changes
 
+- Both integrations support Dolby Dialnorm for 5.1, 7.1 and 5.1.2 JOC beds. Enable `joc-dialnorm` or `ad-joc-dialnorm` to target a dialogue level of −31 dBFS. Both options default to off.
 - [Ordinary audio takeover](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39) corrects the elevation of fixed sources and keeps valid samples in very short clips and partial final frames.
 - [Some 7.1 streams](https://github.com/TheM14/Dekophony/commit/285543b0b1096480c5e60c8e537a82f42cd671df) now route the LFE channel correctly when individual frames lack JOC metadata.
 - [Speaker rendering](https://github.com/TheM14/Dekophony/commit/e585346f0ea5e68d4005c787d7da63f34713f53d) clears residual state when restarting playback from the beginning.
