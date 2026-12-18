@@ -1,125 +1,43 @@
 name: build
 
 on:
-  workflow_dispatch:
-    inputs:
-      mpv_ref:
-        description: "mpv branch, tag or commit"
-        type: string
-        required: false
-        default: "master"
-
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   windows:
-    runs-on: windows-latest
-
+    runs-on: windows-2025
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # LuaJIT is only published for the UCRT64, CLANG64 and CLANGARM64
-          # environments; the MINGW64 one no longer carries it, and mpv needs
-          # LuaJIT or Lua 5.1/5.2 for its scripts.
-          msystem: UCRT64
-          update: true
-          install: >-
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-meson
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-pkgconf
-            mingw-w64-ucrt-x86_64-ffmpeg
-            mingw-w64-ucrt-x86_64-luajit
-
-      - name: Clone mpv
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Cache source archives and signed MSYS2 packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            build/windows/packages/*.zst
+            build/windows/packages/*.zst.sig
+            build/windows/sources/*.zip
+          key: windows-x64-${{ hashFiles('deps.lock.json') }}
+      - name: Build plugin, native mpv and libmpv, then test staged runtimes
         shell: pwsh
-        env:
-          MPV_REF: ${{ inputs.mpv_ref }}
-        run: |
-          $ref = $env:MPV_REF
-          if ([string]::IsNullOrWhiteSpace($ref)) {
-            $ref = "master"
-          }
-
-          git init mpv
-          git -C mpv remote add origin https://github.com/mpv-player/mpv.git
-          git -C mpv fetch --depth 1 origin $ref
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to fetch mpv ref: $ref"
-          }
-
-          git -C mpv checkout --detach FETCH_HEAD
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to checkout mpv ref: $ref"
-          }
-
-          git -C mpv log -1 --format='%h %cd %s' --date=short
-
-      - name: Apply ad_joc
-        shell: pwsh
-        run: |
-          Copy-Item fork/files/audio/decode/* mpv/audio/decode/ -Force
-          python fork/tools/apply_edits.py mpv
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to apply ad_joc patches"
-          }
-
-      - name: Build joc_core
-        shell: pwsh
-        run: |
-          git clone --depth 1 https://github.com/TheM14/JustOneCacophony.git joc
-          if ($LASTEXITCODE -ne 0) {
-            throw "Failed to clone JustOneCacophony"
-          }
-
-          cmake -S joc -B joc/build -A x64
-          if ($LASTEXITCODE -ne 0) {
-            throw "joc_core configuration failed"
-          }
-
-          cmake --build joc/build --config Release
-          if ($LASTEXITCODE -ne 0) {
-            throw "joc_core build failed"
-          }
-
-          $lib = Get-ChildItem joc/build -Recurse -Filter joc_core.lib |
-            Select-Object -First 1
-          if (-not $lib) {
-            throw "joc_core.lib not found"
-          }
-
-          "JOC_CORE_DIR=$($lib.DirectoryName)" |
-            Out-File -Append $env:GITHUB_ENV
-
-      - name: Build mpv
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          core_dir="$(cygpath -u "$JOC_CORE_DIR")"
-          cd mpv
-          meson setup build --buildtype=release -Dgpl=false -Dlua=luajit "-Djoc-core-dir=$core_dir"
-          ninja -C build
-
-      - name: Bundle dependencies
-        shell: msys2 {0}
-        run: |
-          set -euo pipefail
-          bash fork/tools/bundle_dlls.sh "$PWD/mpv/build"
-          cp "$(cygpath -u "$JOC_CORE_DIR")/joc_core.dll" mpv/build/
-          cp fork/mpv.conf.example mpv/build/
-
-      - name: Package
-        shell: pwsh
-        run: |
-          Compress-Archive -Path mpv/build/* -DestinationPath mpv-ad-joc.zip
-
-      - uses: actions/upload-artifact@v4
+        run: ./fork/tools/build_fork.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mpv-joc-cplugin-windows-x64
+          path: build/windows/artifacts/cplugin/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mpv-ad-joc-windows
-          path: mpv-ad-joc.zip
+          path: build/windows/artifacts/player/
+          if-no-files-found: error
