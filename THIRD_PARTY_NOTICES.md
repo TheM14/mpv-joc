@@ -10,9 +10,13 @@ The mpv-joc host integrations, build scripts and documentation use the [MIT lice
 
 [Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.1.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.1.0/THIRD_PARTY_NOTICES.md)
 
-Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。编译时使用同一提交的公共头文件。E-AC-3 解码、JOC 重建、Rosella 双耳渲染和扬声器渲染所用的标准与表格来源见上游声明。
+Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。插件和原生版的 `mpv_joc_eac3` 适配库分别静态链接同一版本的 `eac3_decoder`。相关标准和表格来源见上游声明。
 
-The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The public headers come from the same revision. The upstream notices cover the standards and tables used by the E-AC-3 decoder, JOC reconstruction and the renderers.
+The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The plugin and the native player’s `mpv_joc_eac3` adapter each link the matching `eac3_decoder` static library. The upstream notices cover the standards and tables used by the decoder and renderers.
+
+## foo_input_joc
+
+容器读取逻辑改编自 [foo_input_joc](https://github.com/TheM14/foo_input_joc)（[MIT](LICENSE)，Copyright (c) 2026 TheM14）。The plugin adapts container I/O from foo_input_joc under the same MIT license.
 
 ## mpv 与客户端接口 / mpv and its client API
 
@@ -30,7 +34,7 @@ The plugin uses the client API with a user-supplied player. Native builds compil
 
 | 使用位置 / Integration | 来源与构建配置 / Source and build configuration |
 |---|---|
-| Windows cplugin | 用户提供独立的 `ffmpeg.exe`，适用该构建的许可。The user supplies the executable under its own build's terms. |
+| Windows cplugin | 仅普通音频接管使用用户提供的 `ffmpeg.exe`。Only PCM takeover uses the user-supplied executable under its own build’s terms. |
 | Windows mpv / libmpv | [MSYS2 UCRT64 FFmpeg](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-ffmpeg) `9.0.2-4` · GPL-3.0-or-later |
 | Android | [mpv-android FFmpeg build script](https://github.com/mpv-android/mpv-android/blob/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47/buildscripts/scripts/ffmpeg.sh) · `n9.0.2` · `--enable-gpl --enable-version3` · GPL-3.0-or-later |
 
