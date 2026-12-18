@@ -4,7 +4,7 @@
 
 **mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** in mpv with binaural stereo or speaker layouts up to 9.1.6.
 
-FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) combines it with JOC data and spatial metadata to reconstruct audio objects and render 48 kHz PCM. mpv handles A/V sync, filtering and device output.
+FFmpeg decodes the underlying audio. [Dekophony](https://github.com/TheM14/Dekophony/tree/v2.1.0) combines it with JOC data and spatial metadata to reconstruct audio objects and render 48 kHz PCM. mpv handles A/V sync, filtering and device output.
 
 ## Integration options
 
@@ -217,7 +217,7 @@ On Windows x64, install Git, Visual Studio 2022 with Desktop development with C+
 
 The first command produces `build/windows/artifacts/cplugin/`. The second builds both integrations, stages the player in `build/windows/artifacts/player/` and compares PCM after regular E-AC-3 fallback. Both scripts accept `-Python` to select the interpreter.
 
-The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.0.0/include/dekophony_stream.h).
+The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.1.0/include/dekophony_stream.h).
 
 ## Licensing
 

@@ -4,7 +4,7 @@
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨，支持耳机双耳渲染和最高 9.1.6 声道的扬声器输出。
 
-FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.0.0) 结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。
+FFmpeg 解码基础音频，[Dekophony](https://github.com/TheM14/Dekophony/tree/v2.1.0) 结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。
 
 ## 接入方式
 
@@ -217,7 +217,7 @@ ad-joc-binaural=yes
 
 第一条生成 `build/windows/artifacts/cplugin/`。第二条同时构建插件和原生播放器，将播放器放在 `build/windows/artifacts/player/`，并比较普通 E-AC-3 回退后的 PCM。两个脚本都接受 `-Python` 指定解释器。
 
-[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.0.0/include/dekophony_stream.h)。
+[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.1.0/include/dekophony_stream.h)。
 
 ## 许可
 

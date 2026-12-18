@@ -6,7 +6,8 @@
 
 ### 升级说明
 
-- Windows 插件和原生播放器、Android 原生解码器现使用 [Dekophony 2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0)。Windows 插件升级时，请同时替换 `scripts/joc_mpv.dll` 和上一级目录的七个 `dekophony_*.dll`。若曾手动指定 `joc-core`，请移除该设置或更新到配套的 `dekophony_core.dll`。
+- Windows 和 Android 构建均使用 [Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0)。`cplugin` 仍需外部 FFmpeg，`ad_joc` 继续使用 mpv 的 libavcodec 解码基础音频。
+- 升级 Windows 插件时，请同时替换 `scripts/joc_mpv.dll` 和上一级目录的七个 `dekophony_*.dll`。若曾手动指定 `joc-core`，请移除该设置或更新到配套的 `dekophony_core.dll`。
 - 双耳渲染使用用户提供的 Rosella `.personalized_headphone` 模型。已有配置请核对 `joc-hrtf` 或 `ad-joc-hrtf`。没有模型时可先使用[扬声器模式](README.md#安装与首次播放)试听 JOC。
 
 ### 播放修复

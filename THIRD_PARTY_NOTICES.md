@@ -8,11 +8,11 @@ The mpv-joc host integrations, build scripts and documentation use the [MIT lice
 
 ## Dekophony
 
-[Dekophony v2.0.0](https://github.com/TheM14/Dekophony/tree/v2.0.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.0.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.0.0/THIRD_PARTY_NOTICES.md)
+[Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.1.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.1.0/THIRD_PARTY_NOTICES.md)
 
-Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。编译时使用同一提交的公共头文件。JOC 重建、Rosella 双耳渲染、扬声器渲染所用的标准与表格来源见上游声明。
+Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。编译时使用同一提交的公共头文件。E-AC-3 解码、JOC 重建、Rosella 双耳渲染和扬声器渲染所用的标准与表格来源见上游声明。
 
-The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The public headers come from the same revision. The upstream notices cover the standards and tables used by JOC reconstruction and the renderers.
+The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The public headers come from the same revision. The upstream notices cover the standards and tables used by the E-AC-3 decoder, JOC reconstruction and the renderers.
 
 ## mpv 与客户端接口 / mpv and its client API
 
