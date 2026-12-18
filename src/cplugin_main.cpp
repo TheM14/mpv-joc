@@ -54,7 +54,7 @@ bool file_exists(const std::string& path) {
 
 // The default HRTF lives next to the plugin, or one level up when the plugin
 // sits in <mpv>\scripts and the data in <mpv> itself.
-std::string default_hrtf_file(const joc_mpv::Config& config) {
+std::string default_hrtf_file() {
     const char* name = "binaural.personalized_headphone";
     const std::string directory = plugin_directory();
     const std::string candidates[] = {directory + "\\HRTF\\" + name,
@@ -105,15 +105,16 @@ std::uint64_t leading_tag_bytes(const std::string& path) {
     return 10u + size + footer;
 }
 
-std::string format_channels(unsigned channels, const std::string& layout, int output) {
-    if (output == 0) return "binaural 2ch";
-    return layout + " " + std::to_string(channels) + "ch";
-}
-
 // The WAV the plugin serves: header plus the rendered data chunk.
 struct Stream {
     std::shared_ptr<joc_mpv::Source> source;
     std::string header;
+    std::string output_label;
+
+    std::string format_channels() const {
+        return output_label + " " + std::to_string(source->channels()) + "ch";
+    }
+
     std::uint64_t total_bytes = 0;
     std::size_t write_bytes = 65536;
     bool verbose = false;
@@ -363,9 +364,6 @@ struct Plugin {
         settings.rosella_filterbank =
             static_cast<std::uint32_t>(config.rosella_filterbank);
         settings.hrtf_file = config.hrtf_file;
-        if (settings.hrtf_file.empty() && settings.output == joc_decode::Output::kBinaural) {
-            settings.hrtf_file = default_hrtf_file(config);
-        }
         settings.binaural_mode = static_cast<std::uint32_t>(config.binaural_mode);
         settings.gain_db = config.gain_db;
         settings.tail_seconds = config.tail_seconds;
@@ -379,6 +377,12 @@ struct Plugin {
 
         double duration = 0.0;
         if (!probe(path, &settings, &duration)) return false;
+
+        // The cplugin's PCM renderer always produces binaural stereo.
+        if (settings.pcm_takeover) settings.output = joc_decode::Output::kBinaural;
+        if (settings.hrtf_file.empty() && settings.output == joc_decode::Output::kBinaural) {
+            settings.hrtf_file = default_hrtf_file();
+        }
 
         // A container header may not state a duration; the player knows it.
         if (!(duration > 0.0)) {
@@ -404,6 +408,8 @@ struct Plugin {
 
         auto created = std::make_shared<Stream>();
         created->source = source;
+        created->output_label = settings.output == joc_decode::Output::kBinaural
+                                    ? "binaural" : settings.speaker_layout;
         created->header = joc_mpv::wav_header(
             source->channels(), source->bits_per_sample(),
             joc_mpv::channel_mask(source->channels()), source->data_bytes());
@@ -434,7 +440,7 @@ struct Plugin {
         url = "http://127.0.0.1:" + std::to_string(port) + kResource;
         probed_joc = true;
         joc_log::line("prepare: %s -> %s (%s, %s)", path.c_str(), url.c_str(),
-                      format_channels(source->channels(), config.layout, config.output).c_str(),
+                      stream->format_channels().c_str(),
                       config.ffmpeg.c_str());
         return true;
     }
@@ -449,8 +455,7 @@ struct Plugin {
             restore_bed();
             return;
         }
-        const std::string title =
-            "JOC " + (config.output == 0 ? std::string("binaural") : config.layout);
+        const std::string title = "JOC " + stream->output_label;
         const char* arguments[] = {"audio-add", url.c_str(), "select", title.c_str(), nullptr};
         const int result = mpv_command(mpv, arguments);
         if (result < 0) {
@@ -462,7 +467,7 @@ struct Plugin {
         }
         restore_bed();
         const std::string summary =
-            "JOC: " + format_channels(stream->source->channels(), config.layout, config.output) +
+            "JOC: " + stream->format_channels() +
             (config.force_int24 ? " int24" : " float32");
         joc_log::line("attach: %s (%s)", current_path.c_str(), summary.c_str());
         osd(mpv, summary);
