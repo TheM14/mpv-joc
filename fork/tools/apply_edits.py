@@ -16,12 +16,16 @@ MESON_OPTION = ("option('dekophony-dir', type: 'string', value: '', "
 MESON_BLOCK = """# Link only the library from the same SDK as the public headers.
 deko_dir = get_option('dekophony-dir')
 if deko_dir != ''
-    deko_lib = deko_dir / 'lib' / (host_machine.system() == 'windows' ? 'dekophony_core.lib' : 'libdekophony_core.so')
-    if not import('fs').is_file(deko_lib)
-        error('Missing Dekophony library: ' + deko_lib)
-    endif
+    joc_libs = []
+    foreach lib : ['dekophony_core', 'mpv_joc_eac3']
+        path = deko_dir / 'lib' / (host_machine.system() == 'windows' ? lib + '.lib' : 'lib' + lib + '.so')
+        if not import('fs').is_file(path)
+            error('Missing ad_joc library: ' + path)
+        endif
+        joc_libs += path
+    endforeach
     dependencies += declare_dependency(include_directories: include_directories(deko_dir / 'include'),
-                                       link_args: [deko_lib])
+                                       link_args: joc_libs)
     sources += files('audio/decode/ad_joc.c', 'audio/decode/joc_eac3.c')
     joc_enabled = 1
 else
@@ -185,7 +189,7 @@ def main():
               "    struct ad_joc_params *ad_joc_params;", "ad_lavc field")
 
     overlay = Path(__file__).resolve().parents[1] / "files/audio/decode"
-    for name in ("ad_joc.c", "ad_joc.h", "joc_eac3.c", "joc_eac3.h"):
+    for name in ("ad_joc.c", "ad_joc.h", "joc_eac3.c", "joc_eac3.h", "joc_bed.h"):
         rel = "audio/decode/" + name
         if (Path(root) / rel).exists():
             tree.read(rel)

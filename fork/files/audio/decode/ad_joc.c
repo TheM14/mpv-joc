@@ -8,11 +8,11 @@
 
 /*
  * ad_joc.c — mpv audio decoder for E-AC-3 JOC, rendered by the
- * Dekophony core (dekophony_core.dll).
+ * Dekophony core.
  *
  * Opt in with --ad=joc.  The demuxer hands us E-AC-3 access units; we decode
- * the bed with libavcodec (drc off, as the reference frontends do), and push
- * each whole audio frame plus its bed PCM into dekophony_stream.  What comes back is
+ * the bed with Dekophony and push each complete audio frame with its
+ * matching PCM into dekophony_stream. What comes back is
  * the object-audio rendering (binaural or a speaker layout) as ordinary float
  * PCM, so mpv's resampler, filters, A/V sync and audio output apply unchanged.
  *
@@ -31,7 +31,6 @@
 
 #include <libavcodec/avcodec.h>
 #include <libavutil/channel_layout.h>
-#include <libavutil/opt.h>
 #include <libavutil/samplefmt.h>
 #include <libswresample/swresample.h>
 
@@ -58,6 +57,7 @@
 #include "common/common.h"
 
 #include "audio/decode/ad_joc.h"
+#include "audio/decode/joc_bed.h"
 #include "audio/decode/joc_eac3.h"
 #include <dekophony_stream.h>
 
@@ -97,9 +97,8 @@ const struct m_sub_options ad_joc_conf = {
 
 struct priv {
     struct mp_decoder public;
-    AVCodecContext *avctx;
-    AVFrame *avframe;
-    AVPacket *avpkt;
+    struct joc_bed *bed;
+    int joc_config;
     dekophony_stream *stream;
     dekophony_stream_config cfg;
     int out_channels;
@@ -121,9 +120,6 @@ struct priv {
     uint8_t *carry;
     int carry_len;
     int carry_cap;
-    float *bed;
-    size_t bed_cap;          /* floats */
-    int bed_channels;
     uint64_t frames_in;      /* audio frames pushed to the renderer */
     uint64_t samples_out;    /* samples handed to mpv */
     uint64_t last_report;    /* heartbeat bookkeeping */
@@ -159,96 +155,77 @@ static int append(struct priv *p, const uint8_t *data, int len)
     return len;
 }
 
-static void push_bed(struct priv *p, const uint8_t *data, int bytes)
-{
-    av_packet_unref(p->avpkt);
-    if (av_new_packet(p->avpkt, bytes) < 0)
-        return;
-    memcpy(p->avpkt->data, data, bytes);
+static bool push_pcm(struct priv *p, const dekophony_stream_buffer *in);
 
-    if (avcodec_send_packet(p->avctx, p->avpkt) < 0)
-        return;
-    while (avcodec_receive_frame(p->avctx, p->avframe) == 0) {
-        int channels = p->avframe->ch_layout.nb_channels;
-        int samples = p->avframe->nb_samples;
-        if (channels <= 0 || samples <= 0) {
-            av_frame_unref(p->avframe);
-            continue;
-        }
-        if (p->bed_channels && p->bed_channels != channels) {
-            /* The core pairs one audio frame with one bed frame of the channel
-             * count it derived; a mid-stream change cannot be paired. */
-            av_frame_unref(p->avframe);
-            continue;
-        }
-        if (!p->bed_channels) {
-            p->bed_channels = channels;
-            MP_VERBOSE(p->public.f, "bed: %d channel(s), %d samples/frame\n",
-                       channels, samples);
-        }
-        size_t need = (size_t)samples * channels;
-        if (need > p->bed_cap) {
-            p->bed = talloc_realloc(p, p->bed, float, need);
-            p->bed_cap = need;
-        }
-        for (int s = 0; s < samples; ++s) {
-            for (int c = 0; c < channels; ++c) {
-                const float *plane = (const float *)p->avframe->extended_data[c];
-                p->bed[(size_t)s * channels + c] = plane[s];
+static bool push_bed(struct priv *p, const uint8_t *data, size_t bytes)
+{
+    struct joc_bed_frame frame;
+    int result = -1;
+    if (joc_bed_push(p->bed, data, bytes)) {
+        while ((result = joc_bed_next(p->bed, &frame)) > 0) {
+            if (frame.warning)
+                MP_WARN(p->public.f, "E-AC-3: %s\n", frame.warning);
+            dekophony_stream_buffer in = {
+                .struct_size = sizeof(in),
+                .struct_version = DEKOPHONY_ABI_VERSION,
+                .kind = DEKOPHONY_STREAM_IN_EAC3,
+                .bytes = frame.bytes,
+                .byte_count = (uint32_t)frame.size,
+            };
+            uint32_t consumed = 0;
+            if (dekophony_stream_push(p->stream, &in, NULL, &consumed) != DEKOPHONY_OK ||
+                consumed != in.byte_count) {
+                MP_ERR(p->public.f, "renderer rejected E-AC-3: %s\n", dekophony_last_error_detail());
+                return false;
             }
+            dekophony_stream_buffer pcm = {
+                .struct_size = sizeof(pcm),
+                .struct_version = DEKOPHONY_ABI_VERSION,
+                .kind = DEKOPHONY_STREAM_IN_CORE_PCM,
+                .channels = frame.channels,
+                .sample_rate = 48000,
+                .sample_count = DEKOPHONY_FRAME_SAMPLES,
+                .pcm = frame.pcm,
+            };
+            if (!push_pcm(p, &pcm)) {
+                MP_ERR(p->public.f, "renderer rejected the bed: %s\n", dekophony_last_error_detail());
+                return false;
+            }
+            p->frames_in++;
         }
-        dekophony_stream_buffer in;
-        memset(&in, 0, sizeof(in));
-        in.struct_size = sizeof(in);
-        in.struct_version = DEKOPHONY_ABI_VERSION;
-        in.kind = DEKOPHONY_STREAM_IN_CORE_PCM;
-        in.channels = (uint32_t)channels;
-        in.sample_rate = 48000;
-        in.sample_count = (uint32_t)samples;
-        in.pcm = p->bed;
-        uint32_t consumed = 0;
-        if (dekophony_stream_push(p->stream, &in, &consumed, NULL) != DEKOPHONY_OK ||
-            consumed != in.sample_count) {
-            MP_ERR(p->public.f, "renderer rejected the bed: %s\n", dekophony_last_error_detail());
-            mp_filter_internal_mark_failed(p->public.f);
-            av_frame_unref(p->avframe);
-            return;
-        }
-        av_frame_unref(p->avframe);
     }
+    if (result < 0)
+        MP_ERR(p->public.f, "native E-AC-3: %s\n", joc_bed_error(p->bed));
+    return result == 0;
 }
 
-static void feed(struct priv *p, int end_of_stream)
+static bool feed(struct priv *p, bool end_of_stream)
 {
-    if (!p->stream)
-        return;
-    for (;;) {
-        size_t bytes = joc_eac3_audio_frame_bytes(p->carry, (size_t)p->carry_len, 0,
-                                                  end_of_stream);
-        if (bytes == 0 || (int)bytes > p->carry_len)
-            break;
-        dekophony_stream_buffer in;
-        memset(&in, 0, sizeof(in));
-        in.struct_size = sizeof(in);
-        in.struct_version = DEKOPHONY_ABI_VERSION;
-        in.kind = DEKOPHONY_STREAM_IN_EAC3;
-        in.bytes = p->carry;
-        in.byte_count = (uint32_t)bytes;
-        uint32_t consumed = 0;
-        if (dekophony_stream_push(p->stream, &in, NULL, &consumed) != DEKOPHONY_OK ||
-            consumed != in.byte_count) {
-            MP_ERR(p->public.f, "renderer refused an E-AC-3 frame (%zu bytes): %s\n",
-                   bytes, dekophony_last_error_detail());
-            mp_filter_internal_mark_failed(p->public.f);
-            return;
+    if (!p->bed) {
+        p->bed = joc_bed_create(p->joc_config, false);
+        if (!p->bed) {
+            MP_ERR(p->public.f, "cannot create native E-AC-3 decoder\n");
+            return false;
         }
-        p->frames_in++;
-        push_bed(p, p->carry, (int)bytes);
-        int left = p->carry_len - (int)bytes;
-        if (left > 0)
-            memmove(p->carry, p->carry + bytes, (size_t)left);
-        p->carry_len = left;
+        MP_VERBOSE(p->public.f, "bed: native E-AC-3, joc_dmx_config_idx=%d\n", p->joc_config);
     }
+    size_t offset = 0;
+    while (offset < (size_t)p->carry_len) {
+        size_t bytes = joc_eac3_audio_frame_bytes(p->carry, p->carry_len, offset, end_of_stream);
+        if (!bytes)
+            break;
+        if (!push_bed(p, p->carry + offset, bytes))
+            return false;
+        offset += bytes;
+    }
+    p->carry_len -= (int)offset;
+    if (p->carry_len > 0 && offset)
+        memmove(p->carry, p->carry + offset, p->carry_len);
+    if (p->carry_len > 65536) {
+        MP_ERR(p->public.f, "invalid or oversized E-AC-3 audio frame\n");
+        return false;
+    }
+    return !end_of_stream || push_bed(p, NULL, 0);
 }
 
 static float quantize_int24(float v);
@@ -422,17 +399,17 @@ static void process_host(struct mp_filter *f, struct priv *p)
 
 /* True when the renderer accepted these frames as JOC. A stream without any
  * EMDF metadata never produces output and counts every frame as missing. */
-static bool classify_has_joc(struct priv *p)
+/* Probe compressed bytes before opening a decoder. Until the first JOC
+ * payload, retain the original packets so ad_lavc can replay them unchanged. */
+static bool select_joc(struct priv *p)
 {
-    dekophony_stream_status_info st;
-    memset(&st, 0, sizeof(st));
-    st.struct_size = sizeof(st);
-    st.struct_version = DEKOPHONY_ABI_VERSION;
-    if (dekophony_stream_status(p->stream, &st) != DEKOPHONY_OK)
+    p->joc_config = joc_eac3_config(p->carry, p->carry_len, dekophony_parse_eac3_frame);
+    if (p->joc_config < 0)
         return false;
-    return st.frames_out > 0;
+    p->path = PATH_JOC;
+    clear_probe_packets(p);
+    return true;
 }
-
 
 static bool push_pcm(struct priv *p, const dekophony_stream_buffer *in)
 {
@@ -702,19 +679,15 @@ static void ad_joc_process(struct mp_filter *f)
     if (in.type == MP_FRAME_EOF) {
         if (!p->eof) {
             p->eof = true;
-            if (p->carry_len > 0) {
-                feed(p, 1);
-                p->carry_len = 0;
+            if (p->path == PATH_UNDECIDED && !select_joc(p)) {
+                p->eof_frame = in;
+                p->eof_pending = true;
+                process_host(f, p);
+                return;
             }
-            if (p->path == PATH_UNDECIDED) {
-                if (!classify_has_joc(p)) {
-                    p->eof_frame = in;
-                    p->eof_pending = true;
-                    process_host(f, p);
-                    return;
-                }
-                p->path = PATH_JOC;
-                clear_probe_packets(p);
+            if (!feed(p, true)) {
+                mp_filter_internal_mark_failed(f);
+                return;
             }
             if (dekophony_stream_flush(p->stream) != DEKOPHONY_OK) {
                 MP_ERR(f, "renderer flush failed: %s\n", dekophony_last_error_detail());
@@ -744,26 +717,22 @@ static void ad_joc_process(struct mp_filter *f)
         p->next_pts = pkt->pts;
         p->have_pts = true;
     }
-    /* Keep what was read while classifying the track: if it turns out to have
-     * no JOC payload, these packets are replayed into the native decoder. */
-    bool retained = false;
-    if (p->path == PATH_UNDECIDED && p->num_probe_packets < 16) {
-        MP_TARRAY_APPEND(p, p->probe_packets, p->num_probe_packets, in);
-        retained = true;
-    }
     append(p, pkt->buffer, pkt->len);
-    feed(p, 0);
-    if (!retained)
-        talloc_free(pkt);
-
-    if (p->path == PATH_UNDECIDED && (p->frames_in >= 8 || p->num_probe_packets == 16)) {
-        if (classify_has_joc(p)) {
-            p->path = PATH_JOC;
-            clear_probe_packets(p);
-        } else {
-            process_host(f, p);
+    if (p->path == PATH_UNDECIDED) {
+        MP_TARRAY_APPEND(p, p->probe_packets, p->num_probe_packets, in);
+        if (!select_joc(p)) {
+            if (p->num_probe_packets == 16)
+                process_host(f, p);
+            else
+                mp_filter_internal_mark_progress(f);
             return;
         }
+    } else {
+        talloc_free(pkt);
+    }
+    if (!feed(p, false)) {
+        mp_filter_internal_mark_failed(f);
+        return;
     }
 
     if (emit(f))
@@ -795,11 +764,10 @@ static void ad_joc_reset(struct mp_filter *f)
     p->samples_out = 0;
     p->pcm_input_samples = 0;
     p->pcm_draining = false;
-    if (p->avctx)
-        avcodec_flush_buffers(p->avctx);
-    if (p->pcm_avctx)
-        avcodec_flush_buffers(p->pcm_avctx);
+    joc_bed_destroy(p->bed);
+    p->bed = NULL;
     if (p->pcm_avctx) {
+        avcodec_flush_buffers(p->pcm_avctx);
         av_frame_unref(p->pcm_frame);
         av_packet_unref(p->pcm_pkt);
     }
@@ -815,12 +783,9 @@ static void ad_joc_reset(struct mp_filter *f)
         p->swr_in_rate = 0;
         p->pcm_out_channels = 0;
     }
-    if (p->path == PATH_NATIVE)
-        return;
     p->carry_len = 0;
     p->have_pts = false;
     p->eof = false;
-    p->bed_channels = 0;
 }
 
 static void ad_joc_destroy(struct mp_filter *f)
@@ -833,13 +798,10 @@ static void ad_joc_destroy(struct mp_filter *f)
         dekophony_stream_destroy(p->stream);
         p->stream = NULL;
     }
-    if (p->avctx)
-        avcodec_free_context(&p->avctx);
+    joc_bed_destroy(p->bed);
     if (p->pcm_avctx)
         avcodec_free_context(&p->pcm_avctx);
-    av_frame_free(&p->avframe);
     av_frame_free(&p->pcm_frame);
-    av_packet_free(&p->avpkt);
     av_packet_free(&p->pcm_pkt);
     if (p->swr) {
         swr_free(&p->swr);
@@ -1052,30 +1014,7 @@ static struct mp_decoder *create(struct mp_filter *parent,
         }
     }
 
-    if (is_eac3) {
-        const AVCodec *lavc = avcodec_find_decoder(AV_CODEC_ID_EAC3);
-        if (!lavc) {
-            MP_ERR(da, "libavcodec has no E-AC-3 decoder for the bed\n");
-            talloc_free(da);
-            return NULL;
-        }
-        p->avctx = avcodec_alloc_context3(lavc);
-        p->avframe = av_frame_alloc();
-        p->avpkt = av_packet_alloc();
-        if (!p->avctx || !p->avframe || !p->avpkt) {
-            talloc_free(da);
-            return NULL;
-        }
-        p->avctx->pkt_timebase = (AVRational){1, 48000};
-        /* The reference frontends decode the bed without applying the stream's
-         * dynamic range metadata. */
-        av_opt_set_double(p->avctx->priv_data, "drc_scale", 0.0, 0);
-        if (avcodec_open2(p->avctx, lavc, NULL) < 0) {
-            MP_ERR(da, "cannot open the E-AC-3 bed decoder\n");
-            talloc_free(da);
-            return NULL;
-        }
-    } else {
+    if (!is_eac3) {
         const AVCodec *pcm_lavc = NULL;
         if (codec->lav_codecpar)
             pcm_lavc = avcodec_find_decoder(codec->lav_codecpar->codec_id);

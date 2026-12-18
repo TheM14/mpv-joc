@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 from deps import LOCK, sha
 
 DEKO = {'libdekophony_' + mod + '.so' for mod in LOCK['dekophony']['modules']}
-REQUIRED = DEKO | {'lib' + lib + '.so' for lib in (
+SDK = DEKO | {'libmpv_joc_eac3.so'}
+REQUIRED = SDK | {'lib' + lib + '.so' for lib in (
     'mpv', 'player', 'avcodec', 'avdevice', 'avfilter', 'avformat', 'avutil',
     'swresample', 'swscale', 'c++_shared')}
 
@@ -22,7 +23,7 @@ def validate(ndk, folder, core_only=False):
     readelf = next((ndk / 'toolchains/llvm/prebuilt').glob('*/bin/llvm-readelf*'))
     system = json.loads((ndk / 'meta/system_libs.json').read_text())
     files = {p.name: p for p in folder.glob('*.so')}
-    expected = DEKO if core_only else REQUIRED
+    expected = SDK if core_only else REQUIRED
     if set(files) != expected:
         raise ValueError(f'Unexpected or missing libraries: {set(files) ^ expected}')
     graph = {}
@@ -39,7 +40,8 @@ def validate(ndk, folder, core_only=False):
     core = 'libdekophony_core.so'
     if not DEKO - {core} <= graph[core]:
         raise ValueError('Dekophony core is missing module links')
-    if not core_only and (core not in graph['libmpv.so'] or 'libmpv.so' not in graph['libplayer.so']):
+    if not core_only and (not {core, 'libmpv_joc_eac3.so'} <= graph['libmpv.so'] or
+                          'libmpv.so' not in graph['libplayer.so']):
         raise ValueError('Incomplete player -> mpv -> Dekophony linkage')
     print(f'Validated {len(files)} arm64-v8a libraries in {folder}')
     return files

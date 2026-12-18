@@ -107,7 +107,8 @@ def build_player(root, paths, info, libraries):
     run(bindir / 'meson.exe', 'setup', *args, work, paths['mpv'], *options, '-Ddekophony-dir=' + sdk)
     targets = ('mpv.exe', 'mpv.com', 'libmpv-2.dll')
     run(bindir / 'ninja.exe', '-C', work, *targets)
-    files = imports([work / name for name in targets] + libraries, bindir)
+    files = imports([work / name for name in targets] + libraries +
+                    [root / 'Release/mpv_joc_eac3.dll'], bindir)
     info.update(msys2=LOCK['ucrt64']['msys2'], ucrt64_packages=packages, meson_options=options)
     output = root / artifact_dir(info) / 'player'
     stage(output, [(p, p.name) for p in files], info)

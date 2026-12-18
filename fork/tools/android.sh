@@ -33,14 +33,15 @@ case $1 in
         ;;
     build)
         deko=$(jq -r .dekophony "$work/paths.json")
-        cmake -S "$deko" -B "$work/deko-build" -G Ninja \
+        cmake -S "$root/fork/native" -B "$work/deko-build" -G Ninja -DDEKOPHONY_SOURCE="$deko" \
             -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$work/deko-build/lib" \
             -DDEKOPHONY_BUILD_TESTS=OFF -DDEKOPHONY_BUILD_DEVTOOLS=OFF
-        cmake --build "$work/deko-build" --target dekophony_core --parallel 4
+        cmake --build "$work/deko-build" --target dekophony_core mpv_joc_eac3 --parallel 4
+        runtime=("$work/deko-build/lib/"libdekophony_*.so "$work/deko-build/lib/libmpv_joc_eac3.so")
         cp -R "$deko/include/." "$prefix/include/"
-        cp "$work/deko-build/lib/"libdekophony_*.so "$prefix/lib/"
+        cp "${runtime[@]}" "$prefix/lib/"
         (cd "$scripts" && ./buildall.sh --arch arm64 -n mpv)
         cd "$android"
         export ANDROID_NDK_ROOT="$ndk"
@@ -50,7 +51,7 @@ case $1 in
         printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
         libs=app/src/main/libs/$abi
         cp "$prefix/lib/"lib{mpv,avcodec,avdevice,avfilter,avformat,avutil,swresample,swscale}.so "$libs/"
-        cp "$work/deko-build/lib/"libdekophony_*.so "$libs/"
+        cp "${runtime[@]}" "$libs/"
         cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$libs/"
         python -I "$root/tools/check_android.py" "$ndk" "$libs" --stage "$work/artifacts/native"
         ./gradlew --no-daemon --stacktrace assembleAllstorageDebug
