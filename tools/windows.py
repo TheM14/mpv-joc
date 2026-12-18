@@ -123,6 +123,12 @@ def smoke(root, player, ffmpeg, system):
         run(ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'sine=sample_rate=48000', '-ac', '6',
             '-frames:a', '4', '-c:a', 'eac3', media, timeout=30)
         os.environ['PATH'] = os.pathsep.join(map(str, [system / 'System32', system]))
+        # mpv formats every choice default here, including options playback never queries.
+        options = subprocess.check_output(
+            [player / 'mpv.exe', '--no-config', '--no-load-scripts', '--list-options'],
+            cwd=tmp, stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, timeout=30)
+        require(re.search(rb'--ad-joc-rosella-filterbank\s+.*\(default: (?:1|public)\)', options),
+                'Expected the public Rosella filterbank as the ad_joc default')
         plugin = player.parent / 'cplugin/scripts/joc_mpv.dll'
         log = tmp / 'plugin.log'
         for mode, args in [('ref', []), ('native', ['--ad=joc', '--ad-joc-binaural=no']),

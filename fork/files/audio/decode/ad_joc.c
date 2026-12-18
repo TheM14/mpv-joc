@@ -72,8 +72,10 @@ const struct m_sub_options ad_joc_conf = {
         {"mode", OPT_CHOICE(binaural_mode,
                             {"near", 1}, {"far", 2}, {"mid", 3})},
         {"rosella-filterbank", OPT_CHOICE(rosella_filterbank,
-                                          {"1", 1}, {"public", 1},
-                                          {"2", 2}, {"captured", 2})},
+            {"1", DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC},
+            {"public", DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC},
+            {"2", DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED},
+            {"captured", DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED})},
         {"gain-db", OPT_DOUBLE(gain_db), M_RANGE(-60.0, 12.0)},
         {"int24", OPT_BOOL(int24)},
         {0}
@@ -86,7 +88,7 @@ const struct m_sub_options ad_joc_conf = {
         .hrtf = "",
         .layout = "7.1",
         .binaural_mode = 3,
-        .rosella_filterbank = 0,
+        .rosella_filterbank = DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC,
         .gain_db = 0.0,
     },
 };
@@ -1115,11 +1117,11 @@ static struct mp_decoder *create(struct mp_filter *parent,
         cfg.pcm_layout = "auto";
     cfg.output = binaural ? DEKOPHONY_STREAM_OUT_BINAURAL : DEKOPHONY_STREAM_OUT_SPEAKER;
     cfg.binaural_mode = (uint32_t)opts->binaural_mode;
-    /* 0 is the kernel's default (the public bank). */
     cfg.rosella_filterbank = (uint32_t)opts->rosella_filterbank;
     if (binaural)
         MP_VERBOSE(da, "rosella filterbank: %s\n",
-                   opts->rosella_filterbank == 2 ? "captured" : "public");
+                   opts->rosella_filterbank == DEKOPHONY_ROSELLA_FILTERBANK_CAPTURED
+                       ? "captured" : "public");
     cfg.gain_db = opts->gain_db;
     cfg.object_delay_samples = 1473; // Retain the previous explicit delay for both input modes.
     if (binaural) {

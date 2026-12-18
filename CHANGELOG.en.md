@@ -16,6 +16,7 @@
 - The plugin serves the requested WAV byte range and prefers the target audio track's duration. It now handles partial FFmpeg pipe reads that previously left some 7.1 files with only a WAV header.
 - For ordinary audio takeover, the plugin uses the headphone model and labels the rendered track as binaural.
 - When falling back on regular E-AC-3, the native decoder replays all buffered probe packets before forwarding the end-of-stream signal. This fixes a stall on short tracks.
+- Fixed an assertion in native builds when running `mpv --list-options` or querying the default value of `ad-joc-rosella-filterbank` through libmpv. The default filterbank remains `public`.
 
 ### Rendering changes
 
