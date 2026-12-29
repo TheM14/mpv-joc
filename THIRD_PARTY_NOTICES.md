@@ -8,7 +8,7 @@ The mpv-joc host integrations, build scripts and documentation use the [MIT lice
 
 ## Dekophony
 
-[Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.1.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.1.0/THIRD_PARTY_NOTICES.md)
+[Dekophony v2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.2.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.2.0/THIRD_PARTY_NOTICES.md)
 
 Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。插件和原生版的 `mpv_joc_eac3` 适配库分别静态链接同一版本的 `eac3_decoder`。相关标准和表格来源见上游声明。
 

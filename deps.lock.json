@@ -9,9 +9,9 @@
   },
   "dekophony": {
     "source": "https://github.com/TheM14/Dekophony",
-    "version": "v2.1.0",
-    "commit": "f4c8514de25ca67277ffda03af57c27ad0ae4e37",
-    "zip_sha256": "916b850f9991ac72858718c6f90bb00727ed769cb224156b1cc1d21af4889140",
+    "version": "v2.2.0",
+    "commit": "be333ee78717f7c3f459ed94303cf9e154371008",
+    "zip_sha256": "c83ec521df696c776c949a8283c1fdbe12d1c086d4d6ae9c36e5ec2117ff0d2f",
     "abi": 8,
     "modules": ["core", "eac3", "joc", "multichannel_pcm", "equal_power", "rosella", "atmos_master"]
   },
