@@ -49,6 +49,11 @@ def verify_sdk(root, config, paths, info):
     getattr(core, 'dekophony_parse_eac3_frame')
     plugin = runtime / 'joc_mpv.dll'
     getattr(ctypes.CDLL(str(plugin)), 'mpv_open_cplugin')
+    if 'ac4ims' in info:
+        require((sdk / 'include/joc_ims.h').is_file(), 'Missing IMS header in the native SDK')
+        adapter = ctypes.CDLL(str(runtime / 'mpv_joc_eac3.dll'))
+        for name in ('open', 'count', 'read', 'close'):
+            getattr(adapter, 'joc_ims_' + name)
     info['runtime'] = dict(version=version, abi=abi, configuration=config)
     info['compiler'] = (root / 'compiler.txt').read_text().strip()
     print(f'Dekophony {version}, ABI {abi}, {len(libraries)} runtime libraries')
@@ -113,7 +118,7 @@ def build_player(root, paths, info, libraries):
     info.update(msys2=LOCK['ucrt64']['msys2'], ucrt64_packages=packages, meson_options=options)
     output = root / artifact_dir(info) / 'player'
     stage(output, [(p, p.name) for p in files], info)
-    smoke(root, output, bindir / 'ffmpeg.exe', system)
+    smoke(root, output, bindir / 'ffmpeg.exe', system, 'ac4ims' in info)
 
 
 def check_bed(player, elementary):
@@ -161,7 +166,7 @@ def check_bed(player, elementary):
     print('Native 5.1 frame pairing, drain and Dialnorm passed')
 
 
-def smoke(root, player, ffmpeg, system):
+def smoke(root, player, ffmpeg, system, ims):
     # A four-frame non-JOC stream used to lose pending packets and EOF while
     # switching to ad_lavc. Check both the child decoder and the plugin probe.
     with tempfile.TemporaryDirectory(dir=root) as tmp:
@@ -182,6 +187,8 @@ def smoke(root, player, ffmpeg, system):
                 'Expected the public Rosella filterbank as the ad_joc default')
         require(re.search(rb'--ad-joc-dialnorm\s+Flag \(default: no\)', options),
                 'Expected JOC Dialnorm to default to off')
+        require((b'--ad-joc-ims-bands' in options) == ims,
+                'Native IMS support does not match the selected dependencies')
         plugin = player.parent / 'cplugin/scripts/joc_mpv.dll'
         log = tmp / 'plugin.log'
         plugin_opts = f'joc-dialnorm=yes,joc-pcm=yes,joc-log={log.as_posix()}'

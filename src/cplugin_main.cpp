@@ -1,4 +1,4 @@
-// mpv C plugin: E-AC-3 JOC (Dolby Atmos) playback.
+// mpv C plugin: E-AC-3 JOC and optional AC-4 IMS playback.
 //
 // mpv decodes the file's video and its E-AC-3 bed normally; this plugin adds a
 // second audio track that carries the object-audio rendering.  The rendering
@@ -110,6 +110,7 @@ struct Stream {
     std::shared_ptr<joc_mpv::Source> source;
     std::string header;
     std::string output_label;
+    std::string codec_label;
 
     std::string format_channels() const {
         return output_label + " " + std::to_string(source->channels()) + "ch";
@@ -267,7 +268,7 @@ struct Plugin {
                                                   "mp3",  "aac", "ogg", "opus", "wma", "aif",
                                                   "aiff", "thd", "mlp", "truehd", "dts", "dtshd",
                                                   "dtsma", "wv", "ape", "tta", "mpc", "au", "snd",
-                                                  "caf"};
+                                                  "caf", "ac4"};
         for (const char* known : kExtensions) {
             if (extension == known) return true;
         }
@@ -303,6 +304,13 @@ struct Plugin {
             return true;
         }
         const joc_container::Result container = joc_container::scan(path);
+#ifdef JOC_HAS_IMS
+        if (container.ac4 && !container.eac3) {
+            settings->ims = true;
+            joc_log::line("probe: %s carries AC-4 (%s)", path.c_str(), container.detail.c_str());
+            return true;
+        }
+#endif
         if (container.kind == joc_container::Kind::kNone || !container.eac3) {
             if (config.pcm && (pcm_extension(path) || container.kind != joc_container::Kind::kNone)) {
                 settings->pcm_takeover = true;
@@ -352,6 +360,7 @@ struct Plugin {
         settings.gain_db = config.gain_db;
         settings.tail_seconds = config.tail_seconds;
         settings.force_int24 = config.force_int24;
+        settings.ims_bands = config.ims_bands;
         settings.object_delay_samples = config.object_delay_samples;
         settings.native_threads = config.native_threads;
         settings.core_path = config.core_dll;
@@ -370,14 +379,19 @@ struct Plugin {
             settings.hrtf_file = default_hrtf_file();
         }
 
-        // A container header may not state a duration; the player knows it.
-        if (!(duration > 0.0)) {
+        if (settings.ims && settings.output == joc_decode::Output::kBinaural &&
+            settings.hrtf_file.empty()) {
+            settings.output = joc_decode::Output::kSpeaker;
+            joc_log::line("AC-4 IMS: no HRTF found, using stereo core");
+        }
+        // IMS counts presentation samples itself, including MP4 edits.
+        if (!(duration > 0.0) && !settings.ims) {
             double from_player = 0.0;
             if (mpv_get_property(mpv, "duration", MPV_FORMAT_DOUBLE, &from_player) >= 0) {
                 duration = from_player;
             }
         }
-        if (!(duration > 0.0) && !settings.pcm_takeover) {
+        if (!(duration > 0.0) && !settings.pcm_takeover && !settings.ims) {
             joc_log::line("start: no duration for %s, leaving the input to mpv", path.c_str());
             osd(mpv, "JOC: unknown duration, plugin skipped");
             return false;
@@ -388,14 +402,15 @@ struct Plugin {
         std::string error;
         if (!source->open(path, settings, duration, &error)) {
             joc_log::line("start: renderer failed for %s: %s", path.c_str(), error.c_str());
-            osd(mpv, "JOC: " + error);
+            osd(mpv, (settings.ims ? "AC-4 IMS: " : "JOC: ") + error);
             return false;
         }
 
         auto created = std::make_shared<Stream>();
         created->source = source;
+        created->codec_label = settings.ims ? "AC-4 IMS" : "JOC";
         created->output_label = settings.output == joc_decode::Output::kBinaural
-                                    ? "binaural" : settings.speaker_layout;
+                                    ? "binaural" : settings.ims ? "stereo" : settings.speaker_layout;
         created->header = joc_mpv::wav_header(
             source->channels(), source->bits_per_sample(),
             joc_mpv::channel_mask(source->channels()), source->data_bytes());
@@ -415,7 +430,7 @@ struct Plugin {
                 },
                 &port, &error)) {
             joc_log::line("start: %s", error.c_str());
-            osd(mpv, "JOC: " + error);
+            osd(mpv, created->codec_label + ": " + error);
             source->close();
             return false;
         }
@@ -427,7 +442,8 @@ struct Plugin {
         probed_joc = true;
         joc_log::line("prepare: %s -> %s (%s, %s)", path.c_str(), url.c_str(),
                       stream->format_channels().c_str(),
-                      settings.pcm_takeover ? config.ffmpeg.c_str() : "native E-AC-3");
+                      settings.pcm_takeover ? config.ffmpeg.c_str() :
+                      settings.ims ? "native AC-4 IMS" : "native E-AC-3");
         return true;
     }
 
@@ -441,19 +457,19 @@ struct Plugin {
             restore_bed();
             return;
         }
-        const std::string title = "JOC " + stream->output_label;
+        const std::string title = stream->codec_label + " " + stream->output_label;
         const char* arguments[] = {"audio-add", url.c_str(), "select", title.c_str(), nullptr};
         const int result = mpv_command(mpv, arguments);
         if (result < 0) {
             joc_log::line("attach: audio-add failed: %s", mpv_error_string(result));
-            osd(mpv, std::string("JOC: audio-add failed: ") + mpv_error_string(result));
+            osd(mpv, stream->codec_label + ": audio-add failed: " + mpv_error_string(result));
             stop_stream();
             restore_bed();
             return;
         }
         restore_bed();
         const std::string summary =
-            "JOC: " + stream->format_channels() +
+            stream->codec_label + ": " + stream->format_channels() +
             (config.force_int24 ? " int24" : " float32");
         joc_log::line("attach: %s (%s)", current_path.c_str(), summary.c_str());
         osd(mpv, summary);
@@ -524,7 +540,7 @@ extern "C" __declspec(dllexport) int mpv_open_cplugin(mpv_handle* handle) {
     // same client so short non-JOC files cannot finish while the probe has
     // their original track muted. At on_preloaded the demuxer is available
     // and mpv still honors audio-add selection before choosing default tracks.
-    if (plugin.config.enabled && plugin.config.mute_until_ready &&
+    if (plugin.config.enabled &&
         mpv_hook_add(handle, 0, "on_preloaded", 50) < 0)
         joc_log::line("plugin: cannot synchronize the startup probe");
 
@@ -533,7 +549,8 @@ extern "C" __declspec(dllexport) int mpv_open_cplugin(mpv_handle* handle) {
         if (event == nullptr) continue;
         switch (event->event_id) {
             case MPV_EVENT_HOOK:
-                if (plugin.current_path == read_string_property(handle, "path"))
+                if (plugin.stream && (plugin.config.mute_until_ready || plugin.stream->source->is_ims()) &&
+                    plugin.current_path == read_string_property(handle, "path"))
                     plugin.attach();
                 mpv_hook_continue(handle, static_cast<mpv_event_hook*>(event->data)->id);
                 break;

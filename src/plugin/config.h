@@ -22,6 +22,7 @@ struct Config {
     double gain_db = 0.0;
     double tail_seconds = 5.0;
     bool force_int24 = false;
+    int ims_bands = 64;
     unsigned object_delay_samples = 1473;
     unsigned native_threads = 0;
     std::string ffmpeg = "ffmpeg";

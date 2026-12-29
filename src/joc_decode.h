@@ -33,6 +33,8 @@ enum class Output {
 };
 
 struct Settings {
+    bool ims = false;
+    int ims_bands = 64;
     Output output = Output::kBinaural;
     std::uint64_t track_id = 0;  // zero for bare E-AC-3
     int joc_config = -1;

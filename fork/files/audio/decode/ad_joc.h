@@ -22,9 +22,12 @@ struct ad_joc_params {
     char *hrtf;         /* Rosella .personalized_headphone model */
     char *layout;       /* speaker layout name, e.g. "7.1" or "9.1.6" */
     bool int24;         /* quantise the output to the renderer's int24 rule */
+    int ims_bands;      /* number of active AC-4 IMS QMF subbands */
     int binaural_mode;  /* JOC_BINAURAL_NEAR(1) / FAR(2) / MID(3) */
     int rosella_filterbank; /* dekophony_rosella_filterbank */
     double gain_db;
 };
 
 extern const struct m_sub_options ad_joc_conf;
+struct mpv_global;
+bool ad_joc_requested(struct mpv_global *global);

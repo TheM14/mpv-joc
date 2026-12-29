@@ -22,6 +22,35 @@ bool Source::open(const std::string& path, const joc_decode::Settings& settings,
     int24_ = settings.force_int24;
     duration_ = duration_seconds;
     pcm_mode_ = settings.pcm_takeover;
+#ifdef JOC_HAS_IMS
+    if (settings.ims) {
+        joc_ims_error detail{};
+        const char *profile = settings.output == joc_decode::Output::kBinaural
+                                  ? settings.hrtf_file.c_str() : nullptr;
+        ims_ = joc_ims_open(path.c_str(), profile, settings.gain_db, settings.ims_bands, &detail);
+        if (!ims_) {
+            if (error) *error = detail.message;
+            return false;
+        }
+        channels_ = 2;
+        total_samples_ = joc_ims_count(ims_);
+        duration_ = static_cast<double>(total_samples_) / 48000.0;
+    } else
+#endif
+    {
+        if (!open_dekophony(path, settings, error)) return false;
+    }
+    produced_bytes_ = 0;
+    carry_.clear();
+    skip_bytes_ = 0;
+    block_.assign(kBlockFrames * channels_, 0.0f);
+    if (int24_) packed_.assign(kBlockFrames * channels_ * 3u, 0);
+    open_ = true;
+    return true;
+}
+
+bool Source::open_dekophony(const std::string& path, const joc_decode::Settings& settings,
+                            std::string* error) {
     if (!(duration_ > 0.0) && !pcm_mode_) {
         if (error != nullptr) *error = "the input duration is unknown";
         return false;
@@ -43,17 +72,15 @@ bool Source::open(const std::string& path, const joc_decode::Settings& settings,
         return false;
     }
     total_samples_ = static_cast<std::uint64_t>(std::llround(duration_ * 48000.0));
-    produced_bytes_ = 0;
-    carry_.clear();
-    skip_bytes_ = 0;
-    block_.assign(kBlockFrames * channels_, 0.0f);
-    if (int24_) packed_.assign(kBlockFrames * channels_ * 3u, 0);
-    open_ = true;
     return true;
 }
 
 void Source::close() {
     std::lock_guard<std::mutex> guard(mutex_);
+#ifdef JOC_HAS_IMS
+    joc_ims_close(ims_);
+    ims_ = nullptr;
+#endif
     if (open_) {
         engine_.stop();
         pcm_.stop();
@@ -90,7 +117,7 @@ std::size_t Source::read(std::uint64_t data_byte_offset, std::uint8_t* out, std:
                       static_cast<unsigned long long>(data_byte_offset));
         if (pcm_mode_) {
             if (!pcm_.seek(static_cast<double>(sample) / 48000.0, duration_, error)) return 0;
-        } else if (!engine_.seek(static_cast<double>(sample) / 48000.0, duration_, error)) {
+        } else if (!is_ims() && !engine_.seek(static_cast<double>(sample) / 48000.0, duration_, error)) {
             return 0;
         }
         produced_bytes_ = sample * frame_bytes;
@@ -112,8 +139,23 @@ std::size_t Source::read(std::uint64_t data_byte_offset, std::uint8_t* out, std:
         if (remaining_samples == 0) break;
         const std::size_t want =
             static_cast<std::size_t>(std::min<std::uint64_t>(kBlockFrames, remaining_samples));
-        const std::size_t got = pcm_mode_ ? pcm_.read(block_.data(), want, error)
-                                          : engine_.read(block_.data(), want, error);
+        std::size_t got;
+#ifdef JOC_HAS_IMS
+        if (ims_) {
+            joc_ims_error detail{};
+            const int n = joc_ims_read(ims_, produced_bytes_ / frame_bytes, block_.data(),
+                                       static_cast<int>(want), &detail);
+            if (n < 0) {
+                if (error) *error = detail.message;
+                break;
+            }
+            got = static_cast<std::size_t>(n);
+        } else
+#endif
+        {
+            got = pcm_mode_ ? pcm_.read(block_.data(), want, error)
+                            : engine_.read(block_.data(), want, error);
+        }
         if (got == 0) break;
         produced_bytes_ += static_cast<std::uint64_t>(got) * frame_bytes;
 

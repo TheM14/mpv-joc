@@ -3,10 +3,11 @@ param(
     [string]$MpvRef = "",
     [ValidateSet("Release", "Debug", "RelWithDebInfo")][string]$Configuration = "Release",
     [string]$BuildDir = (Join-Path $PSScriptRoot "..\build\windows"),
-    [string]$Python = "python"
+    [string]$Python = "python",
+    [string]$Ac4imsSource = ""
 )
 $ErrorActionPreference = 'Stop'
-if (($MpvRef -or $DekophonySource) -and !$PSBoundParameters.ContainsKey('BuildDir')) {
+if (($MpvRef -or $DekophonySource -or $Ac4imsSource) -and !$PSBoundParameters.ContainsKey('BuildDir')) {
     $BuildDir = Join-Path $PSScriptRoot '..\build\development'
 }
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -18,8 +19,10 @@ if (!$cmake) {
     $cmake = Get-Command (Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe')
 }
 if ($DekophonySource) { $DekophonySource = (Resolve-Path -LiteralPath $DekophonySource).Path }
+if ($Ac4imsSource) { $Ac4imsSource = (Resolve-Path -LiteralPath $Ac4imsSource).Path }
 & $cmake.Source -S $root -B $BuildDir -G "Visual Studio 17 2022" -A x64 @(
-    "-DPython3_EXECUTABLE=$interpreter", "-DDEKOPHONY_SOURCE=$DekophonySource", "-DMPV_REF=$MpvRef"
+    "-DPython3_EXECUTABLE=$interpreter", "-DDEKOPHONY_SOURCE=$DekophonySource",
+    "-DAC4IMS_SOURCE=$Ac4imsSource", "-DMPV_REF=$MpvRef"
 )
 if ($LASTEXITCODE) { throw "CMake configure failed" }
 & $cmake.Source --build $BuildDir --config $Configuration --parallel 4

@@ -2,9 +2,11 @@
 
 [简体中文](README.md) · [Get started](#installation-and-first-playback) · [Verify JOC](#verify-joc-playback-and-select-a-track) · [Settings](#settings) · [Channels](#speaker-layouts-and-channel-order) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source) · [Changelog](CHANGELOG.en.md)
 
-**mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** in mpv with binaural stereo or speaker layouts up to 9.1.6.
+**mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** and **AC-4 IMS (Immersive Stereo)** in mpv. Both support binaural rendering. JOC also supports speaker layouts up to 9.1.6.
 
-[Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
+[Dekophony 2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
+
+[AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) plays local `.ac4` streams and M4A, MP4 or MOV files with a single unencrypted IMS track. IMS outputs two channels at 48 kHz and uses the existing headphone profile, gain and 24-bit quantization settings. Speaker mode plays the stereo core. Speaker layouts and Dialnorm have no effect on IMS.
 
 ## Integration options
 
@@ -114,7 +116,7 @@ If you keep the model elsewhere, add the corresponding line below and substitute
 - Plugin — `script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 - Native player — `ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 
-If the model is missing, the plugin leaves the original track playing. The native decoder warns and switches to the speaker layout. mpv can downmix that output to stereo. To confirm binaural playback, check the external track title or look for `renderer: binaural`.
+If no default profile is found, IMS plays in stereo. For JOC, the plugin keeps the original track playing and the native decoder warns and switches to the speaker layout. To confirm binaural playback, check the plugin’s external track title or look for `renderer: binaural` (JOC) or `AC-4 IMS: binaural` (IMS) in the native player’s log.
 
 <a name="options"></a>
 
@@ -127,6 +129,7 @@ In `mpv.conf`, use one `script-opt=joc-key=value` line per plugin option. For th
 | `joc-output` | `ad-joc-binaural` | `binaural` / `yes`. Use `speaker` / `no` for speakers. |
 | `joc-layout` | `ad-joc-layout` | `7.1`. Selects a [speaker layout](#speaker-layouts-and-channel-order). |
 | `joc-hrtf` | `ad-joc-hrtf` | Empty for auto-detection, or a full model path. |
+| `joc-ims-bands` | `ad-joc-ims-bands` | QMF subbands for IMS, from 1 to 64. Defaults to `64`. |
 | `joc-mode` | `ad-joc-mode` | Binaural distance. `mid` (default), `near` or `far`. |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | `public` (`1`, default) or `captured` (`2`). |
 | `joc-dialnorm` | `ad-joc-dialnorm` | `no`. Targets −31 dBFS for dialogue when enabled. |
@@ -205,7 +208,7 @@ For 5.1-based layouts, mpv labels the single surround pair `BL BR`. The 7.1 and 
 | Ordinary PCM takeover fails in the plugin | Check `joc-ffmpeg` and the headphone model. Run `ffmpeg -buildconf` and look for `--enable-libsoxr`. |
 | Unknown `ad-joc-*` options | Check which player you launched. Stock mpv takes the plugin configuration. |
 | Wrong language after switching tracks | The plugin uses a fixed source. Select the original audio or use the native player and set `aid`. |
-| The first moments after a seek sound different | A seek resets renderer state. The native decoder has limited audio history before the target. Compare runs starting at the same point. |
+| JOC sounds different immediately after a seek | A seek resets renderer state. The native decoder has limited audio history before the target. Compare runs starting at the same point. |
 
 <a name="build"></a>
 
@@ -220,7 +223,7 @@ On Windows x64, install Git, Visual Studio 2022 with Desktop development with C+
 
 The first command produces `build/windows/artifacts/cplugin/`. The second builds both integrations, stages the player in `build/windows/artifacts/player/` and compares PCM after regular E-AC-3 fallback. Both scripts accept `-Python` to select the interpreter.
 
-The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.1.0/include/dekophony_stream.h).
+The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.2.0/include/dekophony_stream.h).
 
 ## Licensing
 

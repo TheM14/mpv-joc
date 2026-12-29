@@ -6,6 +6,9 @@
 #include <vector>
 
 #include "joc_decode.h"
+#ifdef JOC_HAS_IMS
+#include "audio/decode/joc_ims.h"
+#endif
 
 namespace joc_mpv {
 
@@ -25,6 +28,13 @@ public:
     void close();
 
     unsigned channels() const { return channels_; }
+    bool is_ims() const {
+#ifdef JOC_HAS_IMS
+        return ims_ != nullptr;
+#else
+        return false;
+#endif
+    }
     unsigned bits_per_sample() const { return int24_ ? 24u : 32u; }
     unsigned bytes_per_frame() const { return channels_ * (bits_per_sample() / 8u); }
     std::uint64_t total_samples() const { return total_samples_; }
@@ -36,9 +46,14 @@ public:
                      std::string* error);
 
 private:
+    bool open_dekophony(const std::string& path, const joc_decode::Settings& settings,
+                        std::string* error);
     std::mutex mutex_;
     joc_decode::Engine engine_;
     joc_decode::PcmEngine pcm_;
+#ifdef JOC_HAS_IMS
+    joc_ims* ims_ = nullptr;
+#endif
     bool pcm_mode_ = false;
     bool open_ = false;
     bool int24_ = false;

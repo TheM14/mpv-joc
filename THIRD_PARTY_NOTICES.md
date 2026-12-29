@@ -14,6 +14,14 @@ Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及�
 
 The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The plugin and the native player’s `mpv_joc_eac3` adapter each link the matching `eac3_decoder` static library. The upstream notices cover the standards and tables used by the decoder and renderers.
 
+## AC-4-IMS-Deko
+
+[AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/d0692ef0c9fba2e2b0f50493bf3dfc3046775325) · [MIT](https://github.com/TheM14/AC-4-IMS-Deko/blob/d0692ef0c9fba2e2b0f50493bf3dfc3046775325/LICENSE) · Copyright (c) 2026 TheM14
+
+Windows 插件以及 Windows 和 Android 原生播放器的 `mpv_joc_eac3` 适配库静态链接 `ac4ims`，用于 IMS 立体声解码和双耳渲染。
+
+The Windows plugin and the `mpv_joc_eac3` adapter on Windows and Android statically link `ac4ims` for IMS stereo decoding and binaural rendering.
+
 ## foo_input_joc
 
 容器读取逻辑改编自 [foo_input_joc](https://github.com/TheM14/foo_input_joc)（[MIT](LICENSE)，Copyright (c) 2026 TheM14）。The plugin adapts container I/O from foo_input_joc under the same MIT license.

@@ -128,6 +128,11 @@ def prepare(root, name, ref=None):
                 if i and fingerprint != spec['tree']:
                     raise ValueError('mpv patch is not idempotent')
                 spec['tree'] = fingerprint
+        elif name == 'ac4ims':
+            header = (source / 'include/ac4ims/version.h').read_text()
+            if f'version[] = "{spec["version"][1:]}"' not in header:
+                raise ValueError('AC-4-IMS-Deko version mismatch')
+            spec['tree'] = tree_hash(source)
         else:
             header = (source / 'include/dekophony_version.h').read_text()
             if f'DEKOPHONY_VERSION_STRING "{spec["version"][1:]}"' not in header:
@@ -143,6 +148,14 @@ def prepare(root, name, ref=None):
         else:
             source.rename(target)
         return target, spec
+
+
+def decoder_source(root, name, override):
+    if not override:
+        return prepare(root, name)
+    path = override.resolve(strict=True)
+    return path, dict(development=True, commit=git(path, 'rev-parse', 'HEAD'),
+                      dirty=bool(git(path, 'status', '--porcelain')))
 
 
 def android_setup(root, mpv):
@@ -172,6 +185,9 @@ def main():
     cli.add_argument('root', type=Path)
     cli.add_argument('--mpv-ref', help='development builds only')
     cli.add_argument('--dekophony-source', type=Path, help='development builds only')
+    ims = cli.add_mutually_exclusive_group()
+    ims.add_argument('--ac4ims-source', type=Path, help='development builds only')
+    ims.add_argument('--without-ims', action='store_true')
     cli.add_argument('--android', action='store_true')
     cli.add_argument('--android-deps', action='store_true')
     args = cli.parse_args()
@@ -189,25 +205,23 @@ def main():
             checkout(scripts / 'deps' / name, spec)
         return
     mpv, mpv_spec = prepare(root, 'mpv', args.mpv_ref)
-    if args.dekophony_source:
-        deko = args.dekophony_source.resolve(strict=True)
-        deko_spec = dict(development=True, commit=git(deko, 'rev-parse', 'HEAD'),
-                         dirty=bool(git(deko, 'status', '--porcelain')))
-    else:
-        deko, deko_spec = prepare(root, 'dekophony')
+    deko, deko_spec = decoder_source(root, 'dekophony', args.dekophony_source)
+    paths = {'mpv': mpv.as_posix(), 'dekophony': deko.as_posix()}
     record = {
         'mpv-joc': dict(commit=git(ROOT, 'rev-parse', 'HEAD'),
                         dirty=bool(git(ROOT, 'status', '--porcelain'))),
         'mpv': mpv_spec, 'dekophony': deko_spec,
         'patch_sha256': sha(PATCH),
-        'development': bool(args.dekophony_source or args.mpv_ref),
+        'development': bool(args.dekophony_source or args.ac4ims_source or args.mpv_ref),
         'lock_sha256': sha(ROOT / 'deps.lock.json')
     }
     if args.android:
         android_setup(root, mpv)
         record['android'] = LOCK['android']
+    if not args.without_ims:
+        ac4ims, record['ac4ims'] = decoder_source(root, 'ac4ims', args.ac4ims_source)
+        paths['ac4ims'] = ac4ims.as_posix()
     (root / 'build-info.json').write_text(json.dumps(record, indent=2) + '\n')
-    paths = {'mpv': mpv.as_posix(), 'dekophony': deko.as_posix()}
     (root / 'paths.json').write_text(json.dumps(paths))
     print(json.dumps(record, indent=2))
 

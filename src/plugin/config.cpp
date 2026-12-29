@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include <cstdlib>
+#include <charconv>
 #include <cstring>
 #include <map>
 #include <sstream>
@@ -106,6 +107,14 @@ Config parse_config(const std::string& script_opts, std::string* warnings) {
             config.gain_db = std::atof(value.c_str());
         } else if (key == "joc-tail") {
             config.tail_seconds = std::atof(value.c_str());
+        } else if (key == "joc-ims-bands") {
+            int bands = 0;
+            const char *end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, bands);
+            if (parsed.ec == std::errc() && parsed.ptr == end && bands >= 1 && bands <= 64)
+                config.ims_bands = bands;
+            else
+                unsupported(key + "=" + value);
         } else if (key == "joc-int24") {
             config.force_int24 = truthy(value);
         } else if (key == "joc-object-delay") {

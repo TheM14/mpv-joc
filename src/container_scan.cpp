@@ -284,6 +284,8 @@ Result scan_mp4(const Window& file, std::size_t max_bytes) {
                                           if (info.duration > 0)
                                               result.duration_seconds = info.duration;
                                           result.codec = info.format;
+                                      } else if (info.format == "ac-4") {
+                                          result.ac4 = true;
                                       } else if (is_ac3_sample_entry(info.format)) {
                                           result.codec = info.format;
                                       }
@@ -297,6 +299,8 @@ Result scan_mp4(const Window& file, std::size_t max_bytes) {
 
     if (result.eac3) {
         result.detail = "mp4: E-AC-3 audio track " + std::to_string(result.audio_index);
+    } else if (result.ac4) {
+        result.detail = "mp4: AC-4 audio track";
     } else if (found_any_audio) {
         result.detail = "mp4: first audio track is " +
                         (first_audio_format.empty() ? std::string("unknown")
@@ -547,6 +551,13 @@ Result scan(const std::string& path, std::size_t max_bytes) {
         result.detail = "cannot read the file header";
         return result;
     }
+#ifdef JOC_HAS_IMS
+    if (head[0] == 0xAC && (head[1] == 0x40 || head[1] == 0x41)) {
+        result.ac4 = true;
+        result.detail = "AC-4 sync stream";
+        return result;
+    }
+#endif
     // Matroska starts with the EBML header element (0x1A45DFA3); ISO base media
     // starts with a box whose type is at offset 4 ("ftyp" for a normal file).
     if (head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) {

@@ -2,9 +2,11 @@
 
 [English](README.en.md) · [快速开始](#安装与首次播放) · [验证与选轨](#确认-joc-生效与选择音轨) · [设置](#设置) · [声道顺序](#扬声器布局与声道顺序) · [常见问题](#常见问题) · [构建](#从源码构建) · [更新日志](CHANGELOG.md)
 
-**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 音轨，支持耳机双耳渲染和最高 9.1.6 声道的扬声器输出。
+**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 和 **AC-4 IMS（Immersive Stereo）** 音轨。两者均支持双耳渲染，JOC 还支持最高 9.1.6 声道的扬声器输出。
 
-[Dekophony 2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
+[Dekophony 2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
+
+[AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) 支持本地 `.ac4` 裸流和含单条未加密 IMS 音轨的 M4A、MP4、MOV 文件。IMS 输出 48 kHz 双声道，沿用现有耳机模型、增益和 24 位量化设置。扬声器模式播放立体声，扬声器布局和 Dialnorm 对 IMS 无效。
 
 ## 接入方式
 
@@ -114,7 +116,7 @@ ad-joc-binaural=yes
 - 插件用 `script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 - 原生版用 `ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 
-找不到模型时，插件无法挂载双耳轨，mpv 继续播放原音轨。原生版会警告并改用扬声器布局。此时即便设备输出两声道，也可能是 mpv 的下混。确认双耳渲染时请查看轨名或 `renderer: binaural`。
+找不到默认模型时，IMS 会播放立体声。对于 JOC，插件会保留原音轨，原生版会警告并改用扬声器布局。可通过插件的外部轨名或原生版日志中的 `renderer: binaural`（JOC）、`AC-4 IMS: binaural`（IMS）确认双耳渲染。
 
 <a name="options"></a>
 
@@ -127,6 +129,7 @@ ad-joc-binaural=yes
 | `joc-output` | `ad-joc-binaural` | 默认 `binaural` / `yes`。扬声器用 `speaker` / `no`。 |
 | `joc-layout` | `ad-joc-layout` | `7.1`，选择[扬声器布局](#扬声器布局与声道顺序)。 |
 | `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，或指定模型文件的完整路径。 |
+| `joc-ims-bands` | `ad-joc-ims-bands` | IMS 的 QMF 子带数，范围 1 至 64，默认 `64`。 |
 | `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。 |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | 默认 `public`（`1`），另有 `captured`（`2`）。 |
 | `joc-dialnorm` | `ad-joc-dialnorm` | `no`，开启后对白目标电平为 −31 dBFS。 |
@@ -205,7 +208,7 @@ ad-joc-binaural=yes
 | 插件无法接管普通音频 | 检查 `joc-ffmpeg` 路径和双耳模型。运行 `ffmpeg -buildconf`，确认包含 `--enable-libsoxr`。 |
 | 未知的 `ad-joc-*` 选项 | 确认启动的是原生播放器。标准 mpv 使用插件配置。 |
 | 切换音轨后语言不对 | 插件的外部轨来自固定的源轨。切到原音轨，或改用原生版并指定 `aid`。 |
-| 跳转后开头与连续播放略有差异 | 跳转会重置渲染状态。原生解码器能获取的目标点之前的音频有限。比较时请从相同起点开始。 |
+| JOC 跳转后开头与连续播放略有差异 | 跳转会重置渲染状态。原生解码器能获取的目标点之前的音频有限。比较时请从相同起点开始。 |
 
 <a name="build"></a>
 
@@ -220,7 +223,7 @@ ad-joc-binaural=yes
 
 第一条生成 `build/windows/artifacts/cplugin/`。第二条同时构建插件和原生播放器，将播放器放在 `build/windows/artifacts/player/`，并比较普通 E-AC-3 回退后的 PCM。两个脚本都接受 `-Python` 指定解释器。
 
-[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.1.0](https://github.com/TheM14/Dekophony/tree/v2.1.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.1.0/include/dekophony_stream.h)。
+[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.2.0/include/dekophony_stream.h)。
 
 ## 许可
 

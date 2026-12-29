@@ -7,6 +7,7 @@
 ### 升级说明
 
 - Windows 和 Android 均改用 [Dekophony 2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) 原生解码 E-AC-3 JOC。插件播放 JOC 无需 `ffmpeg.exe`。普通音频接管仍使用 FFmpeg，无 JOC 的 E-AC-3 交给 mpv 常规解码。
+- Windows 插件、Windows 原生版和 Android arm64 版支持 AC-4 IMS 立体声解码和双耳渲染，沿用现有耳机模型。
 - 升级 Windows 插件时，请同时替换 `scripts/joc_mpv.dll` 和上一级目录的七个 `dekophony_*.dll`。若曾手动指定 `joc-core`，请移除该设置或更新到配套的 `dekophony_core.dll`。
 - 双耳渲染使用用户提供的 Rosella `.personalized_headphone` 模型。已有配置请核对 `joc-hrtf` 或 `ad-joc-hrtf`。没有模型时可先使用[扬声器模式](README.md#安装与首次播放)试听 JOC。
 

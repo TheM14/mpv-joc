@@ -19,6 +19,8 @@ The `allstorage` variant declares [all files access](https://developer.android.c
 
 ## First playback
 
+**AC-4 IMS** uses the same stereo and headphone settings shown below. Open a local AC4, M4A, MP4 or MOV file that the app can read by path. Sources that only expose a `content://` URI without a readable path are unsupported. Look for `AC-4 IMS:` in the log for the rendering mode and band count. The default is 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
+
 1. Open **Settings → Advanced → Edit mpv.conf** in the app. Save the three lines below and restart the app.
 2. Open a local movie or song known to contain E-AC-3 JOC and select the desired language in the audio track menu. This test uses 2.0 speakers and needs no model or separate FFmpeg executable.
 
@@ -61,6 +63,6 @@ bash fork/tools/android.sh build
 ```
 
 - `prepare` verifies the [locked sources](../../deps.lock.json), patches a private build copy and prepares SDK 36, Build Tools 36.0.0 and NDK r30. `dependencies` fetches and builds native dependencies. CI caches the dependency directory before installing mpv or Dekophony.
-- `build` compiles Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and verifies the signature with `apksigner verify`. No release key is required.
+- `build` statically links AC-4-IMS-Deko into `libmpv_joc_eac3.so`, compiles Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and verifies the signature with `apksigner verify`. Checks before and after packaging verify that the decoder exports the IMS functions and `libmpv.so` imports them.
 - The [native library check](../../tools/check_android.py) runs before packaging and again inside the APK. It checks AArch64 architecture, the expected 18 libraries and their dependencies. These include `libplayer.so`, `libmpv.so`, `libmpv_joc_eac3.so`, seven FFmpeg libraries, seven Dekophony libraries and `libc++_shared.so`.
 - Outputs are in `build/arm64/artifacts/native/` and `build/arm64/artifacts/apk/`. Each includes `build-info.json`. Review [third-party notices](../../THIRD_PARTY_NOTICES.md) before redistribution.

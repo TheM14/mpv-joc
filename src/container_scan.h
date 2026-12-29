@@ -21,6 +21,7 @@ const char* kind_name(Kind kind);
 struct Result {
     Kind kind = Kind::kNone;
     bool eac3 = false;         // an E-AC-3 audio track is present
+    bool ac4 = false;          // clear MP4 ac-4 entry or AC40/AC41 sync stream
     unsigned audio_index = 0;  // which audio track it is, 0-based
     std::uint64_t track_id = 0;  // MP4 track_ID or Matroska TrackNumber
     double duration_seconds = 0.0;  // from the container header, 0 when not stated

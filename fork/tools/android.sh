@@ -32,8 +32,10 @@ case $1 in
         ./buildall.sh --arch arm64 --only-deps mpv
         ;;
     build)
-        deko=$(jq -r .dekophony "$work/paths.json")
+        deko=$(jq -er .dekophony "$work/paths.json")
+        ac4ims=$(jq -er .ac4ims "$work/paths.json")
         cmake -S "$root/fork/native" -B "$work/deko-build" -G Ninja -DDEKOPHONY_SOURCE="$deko" \
+            -DAC4IMS_SOURCE="$ac4ims" \
             -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$work/deko-build/lib" \
@@ -41,6 +43,7 @@ case $1 in
         cmake --build "$work/deko-build" --target dekophony_core mpv_joc_eac3 --parallel 4
         runtime=("$work/deko-build/lib/"libdekophony_*.so "$work/deko-build/lib/libmpv_joc_eac3.so")
         cp -R "$deko/include/." "$prefix/include/"
+        cp "$root/fork/files/audio/decode/joc_ims.h" "$prefix/include/"
         cp "${runtime[@]}" "$prefix/lib/"
         (cd "$scripts" && ./buildall.sh --arch arm64 -n mpv)
         cd "$android"

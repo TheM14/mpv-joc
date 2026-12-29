@@ -8,16 +8,24 @@ file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt"
     "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, CMake ${CMAKE_VERSION}, ${CMAKE_GENERATOR}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     deps.lock.json tools/deps.py fork/tools/apply_edits.py
+    fork/files/demux/demux_ims.c
     fork/files/audio/decode/ad_joc.c fork/files/audio/decode/ad_joc.h
     fork/files/audio/decode/joc_eac3.c fork/files/audio/decode/joc_eac3.h
-    fork/files/audio/decode/joc_bed.h)
+    fork/files/audio/decode/joc_bed.h fork/files/audio/decode/joc_ims.h)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 set(DEKOPHONY_SOURCE "" CACHE PATH "Development checkout of Dekophony")
+option(JOC_ENABLE_IMS "Enable AC-4 IMS playback in the Windows plugin and native player" ON)
+set(AC4IMS_SOURCE "" CACHE PATH "Development checkout of AC-4-IMS-Deko")
 set(MPV_REF "" CACHE STRING "Development override for the locked mpv revision")
 set(sources "${CMAKE_BINARY_DIR}/sources")
 set(args "${sources}")
 if(DEKOPHONY_SOURCE)
     list(APPEND args --dekophony-source "${DEKOPHONY_SOURCE}")
+endif()
+if(NOT JOC_ENABLE_IMS)
+    list(APPEND args --without-ims)
+elseif(AC4IMS_SOURCE)
+    list(APPEND args --ac4ims-source "${AC4IMS_SOURCE}")
 endif()
 if(MPV_REF)
     list(APPEND args --mpv-ref "${MPV_REF}")
@@ -34,6 +42,16 @@ math(EXPR last "${count} - 1")
 set(DEKOPHONY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(DEKOPHONY_BUILD_DEVTOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory("${deko}" "${CMAKE_CURRENT_BINARY_DIR}/dekophony" EXCLUDE_FROM_ALL)
+if(JOC_ENABLE_IMS)
+    function(joc_add_ac4ims)
+        string(JSON ac4ims_dir GET "${paths}" ac4ims)
+        # Match the host CRT and keep the binaries independent of a local zlib.
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+        set(CMAKE_DISABLE_FIND_PACKAGE_ZLIB ON)
+        add_subdirectory("${ac4ims_dir}" "${CMAKE_CURRENT_BINARY_DIR}/ac4ims" EXCLUDE_FROM_ALL)
+    endfunction()
+    joc_add_ac4ims()
+endif()
 add_subdirectory(fork/native)
 set_target_properties(mpv_joc_eac3 PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
@@ -62,6 +80,18 @@ add_library(joc_mpv SHARED
     src/plugin/wav.cpp
 )
 add_dependencies(joc_mpv dekophony_sdk)
+if(JOC_ENABLE_IMS)
+    target_sources(joc_mpv PRIVATE fork/native/joc_ims.cpp)
+    target_link_libraries(joc_mpv PRIVATE ac4ims)
+    target_compile_definitions(joc_mpv PRIVATE JOC_HAS_IMS=1)
+    add_custom_command(TARGET dekophony_sdk POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/fork/files/audio/decode/joc_ims.h"
+            "${CMAKE_BINARY_DIR}/sdk/$<CONFIG>/include/joc_ims.h" VERBATIM)
+else()
+    add_custom_command(TARGET dekophony_sdk POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${CMAKE_BINARY_DIR}/sdk/$<CONFIG>/include/joc_ims.h" VERBATIM)
+endif()
 target_compile_features(joc_mpv PRIVATE cxx_std_20)
 target_include_directories(joc_mpv PRIVATE src fork/files "${mpv}/include" "${deko}/include")
 target_compile_definitions(joc_mpv PRIVATE

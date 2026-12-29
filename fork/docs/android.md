@@ -19,6 +19,8 @@
 
 ## 首次播放
 
+**AC-4 IMS** 使用下方相同的立体声或耳机配置。请打开应用能直接读取路径的本地 AC4、M4A、MP4 或 MOV 文件。仅提供 `content://` 地址且无法取得文件路径的来源暂不支持。日志中的 `AC-4 IMS:` 会显示渲染方式和子带数，默认 64，可在 `mpv.conf` 中设置 `ad-joc-ims-bands=48`。
+
 1. 打开应用的 **设置 → 高级 → 编辑 mpv.conf**，写入下面三行，保存后重新启动应用。
 2. 打开本地已知包含 E-AC-3 JOC 的电影或音频，使用播放器的音轨菜单选择目标语言。首次测试用 2.0 扬声器，无需模型或独立的 FFmpeg 程序。
 
@@ -61,6 +63,6 @@ bash fork/tools/android.sh build
 ```
 
 - `prepare` 校验[锁定的源码](../../deps.lock.json)，在构建副本中应用补丁，并准备 SDK 36、Build Tools 36.0.0 和 NDK r30。`dependencies` 获取并构建原生依赖。CI 只缓存安装 mpv 与 Dekophony 之前的依赖目录。
-- `build` 构建 Dekophony、libmpv 和 JNI，执行 `assembleAllstorageDebug` 与 `apksigner verify`。无需发布密钥。
+- `build` 将 AC-4-IMS-Deko 静态链接到 `libmpv_joc_eac3.so`，构建 Dekophony、libmpv 和 JNI，执行 `assembleAllstorageDebug` 与 `apksigner verify`。打包前后均核对解码库导出和 `libmpv.so` 引入的 IMS 接口。
 - [原生库检查](../../tools/check_android.py)在打包前和 APK 内各执行一次，核对 AArch64 架构、18 个库及其依赖关系。包括 `libplayer.so`、`libmpv.so`、`libmpv_joc_eac3.so`、七个 FFmpeg 库、七个 Dekophony 库和 `libc++_shared.so`。
 - 输出位于 `build/arm64/artifacts/native/` 和 `build/arm64/artifacts/apk/`，两处分别包含 `build-info.json`。分发前请阅读[第三方声明](../../THIRD_PARTY_NOTICES.md)。
