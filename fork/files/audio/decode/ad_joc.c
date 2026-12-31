@@ -59,6 +59,7 @@
 #include "audio/decode/ad_joc.h"
 #include "audio/decode/joc_bed.h"
 #include "audio/decode/joc_eac3.h"
+#include "audio/decode/joc_layout.h"
 #include <dekophony_stream.h>
 #if HAVE_JOC_IMS
 #include <joc_ims.h>
@@ -898,45 +899,6 @@ static const struct mp_filter_info ad_joc_filter = {
     .destroy = ad_joc_destroy,
 };
 
-/* The layouts the core renders, with the channel order it writes them in, spelled
- * with mpv's speaker names.  The order is per channel and is not the order of a
- * WAVE channel mask: 7.1 and up write the side pair before the rear pair, so mpv
- * names up to 7.1 are not used as they are.  The core's 4.0 is the quad layout
- * (front and back pair). */
-static const struct {
-    const char *name;
-    const char *speakers;
-} layout_names[] = {
-    {"2.0",   "fl-fr"},
-    {"3.1",   "fl-fr-fc-lfe"},
-    {"4.0",   "fl-fr-bl-br"},
-    {"5.1",   "fl-fr-fc-lfe-bl-br"},
-    {"7.1",   "fl-fr-fc-lfe-sl-sr-bl-br"},
-    {"5.1.2", "fl-fr-fc-lfe-bl-br-tsl-tsr"},
-    {"5.1.4", "fl-fr-fc-lfe-bl-br-tfl-tfr-tbl-tbr"},
-    {"7.1.2", "fl-fr-fc-lfe-sl-sr-bl-br-tsl-tsr"},
-    {"7.1.4", "fl-fr-fc-lfe-sl-sr-bl-br-tfl-tfr-tbl-tbr"},
-    {"9.1.4", "fl-fr-fc-lfe-sl-sr-bl-br-wl-wr-tfl-tfr-tbl-tbr"},
-    {"9.1.6", "fl-fr-fc-lfe-sl-sr-bl-br-wl-wr-tfl-tfr-tsl-tsr-tbl-tbr"},
-};
-
-static bool layout_chmap(struct mp_chmap *chmap, const char *layout, int channels)
-{
-    for (int i = 0; i < MP_ARRAY_SIZE(layout_names); i++) {
-        if (strcmp(layout, layout_names[i].name) == 0) {
-            if (mp_chmap_from_str(chmap, bstr0(layout_names[i].speakers)) &&
-                chmap->num == channels)
-                return true;
-            break;
-        }
-    }
-    if (mp_chmap_from_str(chmap, bstr0(layout)) && chmap->num == channels)
-        return true;
-    /* Unknown to mpv: keep the channels, just do not name them. */
-    mp_chmap_from_channels(chmap, channels);
-    return chmap->num == channels;
-}
-
 /* The renderer's int24 rule (the core's wav_writer to_int32):
  * clip, scale by 8388607, truncate toward zero, keep the low 24 bits, and read
  * back the value the host sees: n / 2^23. */
@@ -1203,17 +1165,22 @@ static struct mp_decoder *create(struct mp_filter *parent,
     memset(&status, 0, sizeof(status));
     status.struct_size = sizeof(status);
     status.struct_version = DEKOPHONY_ABI_VERSION;
-    int channels = binaural ? 2 : 0;
-    if (dekophony_stream_status(p->stream, &status) == DEKOPHONY_OK && status.output_channels)
-        channels = (int)status.output_channels;
-    if (channels <= 0)
-        channels = binaural ? 2 : 8;
-
     struct mp_chmap chmap;
     if (binaural) {
         mp_chmap_from_channels(&chmap, 2);
-    } else if (!layout_chmap(&chmap, layout, channels)) {
-        MP_ERR(da, "unknown speaker layout '%s'\n", layout);
+    } else {
+        struct joc_speaker_map map;
+        unsigned count = joc_map_speakers(layout, &map);
+        if (!count || !mp_chmap_from_str(&chmap, bstr0(map.mpv)) || chmap.num != count) {
+            MP_ERR(da, "cannot map Dekophony speaker layout '%s'\n", layout);
+            talloc_free(da);
+            return NULL;
+        }
+        MP_VERBOSE(da, "speaker map: %s\n", map.mpv);
+    }
+    if (dekophony_stream_status(p->stream, &status) != DEKOPHONY_OK ||
+        status.output_channels != chmap.num) {
+        MP_ERR(da, "renderer output does not match the channel map\n");
         talloc_free(da);
         return NULL;
     }
