@@ -84,4 +84,6 @@ python -I tools/verify_ajoc.py `
     --layout 7.1 --start 120 --length 0.5 .\sample.ac4
 ```
 
+使用 `--profile` 时，可加上 `--mode near` 测试以近距离起播并跟随对象元数据的效果。再加上 `--force-ajoc-mode` 可验证固定近距离时两种接入方式的 PCM 是否一致。
+
 [项目许可](../LICENSE) · [mpv 许可文本](../LICENSE-mpv) · [第三方声明](../THIRD_PARTY_NOTICES.md)

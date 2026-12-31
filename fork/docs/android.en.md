@@ -40,6 +40,8 @@ ad-joc-hrtf=/sdcard/Download/MODEL_FILE
 
 The app must be able to read the model file directly. If the decoder warns that it fell back to the speaker layout, check the path and storage permissions.
 
+A-JOC follows each object's binaural mode by default. To keep all objects in near mode, add `ad-joc-mode=near` and `ad-joc-force-ajoc-mode=yes` on separate lines in the headphone configuration.
+
 ## Check the decoder
 
 On a device authorized for debugging, use [ADB logcat](https://developer.android.com/tools/logcat) to inspect startup and track changes. Add `msg-level=ad=v` to `mpv.conf` temporarily if necessary. Review logs for private file names and paths before sharing.

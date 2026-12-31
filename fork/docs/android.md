@@ -40,6 +40,8 @@ ad-joc-hrtf=/sdcard/Download/MODEL_FILE
 
 应用需要能直接读取模型文件。若日志提示回退到扬声器布局，请检查文件路径和存储权限。
 
+A-JOC 默认跟随音轨中每个对象的双耳模式。要固定为近距离，在耳机配置中另加两行 `ad-joc-mode=near` 和 `ad-joc-force-ajoc-mode=yes`。
+
 ## 确认解码路径
 
 在已授权调试的设备上可使用 [ADB 日志](https://developer.android.com/tools/logcat)观察启动和切轨。必要时在 `mpv.conf` 临时加入 `msg-level=ad=v`。日志可能含文件名和路径，分享前请检查。

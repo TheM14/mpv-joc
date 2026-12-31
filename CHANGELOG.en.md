@@ -24,6 +24,7 @@
 
 ### Rendering changes
 
+- A-JOC binaural playback follows each object's mode by default. Enable `joc-force-ajoc-mode` or `ad-joc-force-ajoc-mode` to use the selected distance (`near`, `mid` or `far`) for every object.
 - Both integrations support Dolby Dialnorm for 5.1, 7.1 and 5.1.2 JOC beds. Enable `joc-dialnorm` or `ad-joc-dialnorm` to target a dialogue level of −31 dBFS. Both options default to off.
 - [Ordinary audio takeover](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39) corrects the elevation of fixed sources and keeps valid samples in very short clips and partial final frames.
 - [Some 7.1 streams](https://github.com/TheM14/Dekophony/commit/285543b0b1096480c5e60c8e537a82f42cd671df) now route the LFE channel correctly when individual frames lack JOC metadata.

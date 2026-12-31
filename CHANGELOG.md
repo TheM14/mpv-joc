@@ -24,6 +24,7 @@
 
 ### 渲染变化
 
+- A-JOC 双耳输出默认跟随音轨中每个对象的模式。开启 `joc-force-ajoc-mode` 或 `ad-joc-force-ajoc-mode` 可将所有对象的双耳距离固定为所选的 `near`、`mid` 或 `far`。
 - 两种接入方式均支持 Dolby Dialnorm，默认关闭。使用 `joc-dialnorm` 或 `ad-joc-dialnorm` 可按 −31 dBFS 的对白目标电平调整 5.1、7.1 和 5.1.2 JOC 基础音频。
 - [普通音频接管](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39)修正了固定声源的高度和末帧处理，保留极短音频和曲尾的有效采样。
 - [部分 7.1 音轨](https://github.com/TheM14/Dekophony/commit/285543b0b1096480c5e60c8e537a82f42cd671df)中个别帧缺少 JOC 元数据时，低频效果声道的映射已修正。

@@ -135,12 +135,15 @@ ad-joc-binaural=yes
 | `joc-layout` | `ad-joc-layout` | `7.1`，选择[扬声器布局](#扬声器布局与声道顺序)。 |
 | `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，或指定模型文件的完整路径。 |
 | `joc-ims-bands` | `ad-joc-ims-bands` | IMS 的 QMF 子带数，范围 1 至 64，默认 `64`。 |
-| `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。A-JOC 以此为初始距离，之后跟随对象元数据。 |
+| `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。A-JOC 对象未指定模式时使用此设置。 |
+| `joc-force-ajoc-mode` | `ad-joc-force-ajoc-mode` | 默认 `no`，跟随音轨中每个对象的双耳模式。设为 `yes` 后，所有 A-JOC 对象固定使用所选距离。 |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | 默认 `public`（`1`），另有 `captured`（`2`）。 |
 | `joc-dialnorm` | `ad-joc-dialnorm` | `no`，开启后对白目标电平为 −31 dBFS。 |
 | `joc-gain-db` | `ad-joc-gain-db` | `0` dB，负值衰减。原生版范围 −60 至 +12 dB。 |
 | `joc-int24` | `ad-joc-int24` | `no`，开启后按 24 位量化。 |
 | `joc-pcm` | `ad-joc-pcm` | `no`，控制[普通音频接管](#普通音频接管)。 |
+
+**固定 A-JOC 双耳距离**时，音轨中标为 `Off` 的对象也会使用所选距离。对象的位置、运动和增益仍随音轨变化。这个开关只影响 A-JOC 双耳输出。
 
 **Dolby Dialnorm** 根据码流标注的对白响度，在渲染前调整 E-AC-3 JOC 的基础音频或 A-JOC 的对象电平。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
 

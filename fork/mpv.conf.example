@@ -14,6 +14,10 @@ ad-joc-layout=2.0
 # ad-joc-mode=mid
 # ad-joc-rosella-filterbank=public
 
+# A-JOC follows each object's binaural mode by default.
+# Set this to yes to use ad-joc-mode for every object, including those marked Off.
+# ad-joc-force-ajoc-mode=yes
+
 # PCM takeover is off by default. It uses the same output settings as JOC.
 # ad-joc-pcm=yes
 

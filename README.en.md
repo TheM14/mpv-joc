@@ -135,12 +135,15 @@ In `mpv.conf`, use one `script-opt=joc-key=value` line per plugin option. For th
 | `joc-layout` | `ad-joc-layout` | `7.1`. Selects a [speaker layout](#speaker-layouts-and-channel-order). |
 | `joc-hrtf` | `ad-joc-hrtf` | Empty for auto-detection, or a full model path. |
 | `joc-ims-bands` | `ad-joc-ims-bands` | QMF subbands for IMS, from 1 to 64. Defaults to `64`. |
-| `joc-mode` | `ad-joc-mode` | Binaural distance. `mid` (default), `near` or `far`. A-JOC uses this initial distance until an object sends a mode command. |
+| `joc-mode` | `ad-joc-mode` | Binaural distance. `mid` (default), `near` or `far`. A-JOC objects use this distance until the track specifies a mode. |
+| `joc-force-ajoc-mode` | `ad-joc-force-ajoc-mode` | Defaults to `no` to follow each object's binaural mode. Set to `yes` to keep all A-JOC objects at the selected distance. |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | `public` (`1`, default) or `captured` (`2`). |
 | `joc-dialnorm` | `ad-joc-dialnorm` | `no`. Targets −31 dBFS for dialogue when enabled. |
 | `joc-gain-db` | `ad-joc-gain-db` | `0` dB. Native range is −60 to +12 dB. |
 | `joc-int24` | `ad-joc-int24` | `no`. Enables 24-bit quantization. |
 | `joc-pcm` | `ad-joc-pcm` | `no`. Enables [ordinary audio takeover](#ordinary-audio-takeover). |
+
+**Forcing the A-JOC binaural distance** applies the selected mode even to objects marked `Off`. Object positions, motion and gain still follow the track. This setting affects only A-JOC binaural output.
 
 **Dolby Dialnorm** uses the dialogue level in the bitstream to adjust the E-AC-3 JOC bed or A-JOC object levels before rendering. For example, a track tagged at −20 dBFS plays about 11 dB quieter. Set `script-opt=joc-dialnorm=yes` for the plugin or `ad-joc-dialnorm=yes` for the native decoder. Dynamic range compression stays off. Ordinary PCM takeover is unaffected.
 

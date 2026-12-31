@@ -13,6 +13,10 @@ script-opt=joc-layout=2.0
 # script-opt=joc-mode=mid
 # script-opt=joc-rosella-filterbank=public
 
+# A-JOC follows each object's binaural mode by default.
+# Set this to yes to use joc-mode for every object, including those marked Off.
+# script-opt=joc-force-ajoc-mode=yes
+
 # Only PCM takeover uses ffmpeg.exe. JOC decoding is native.
 # For PCM, use FFmpeg with libsoxr and a Rosella model.
 # script-opt=joc-ffmpeg=D:/Audio/ffmpeg/bin/ffmpeg.exe

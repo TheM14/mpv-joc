@@ -84,4 +84,6 @@ python -I tools/verify_ajoc.py `
     --layout 7.1 --start 120 --length 0.5 .\sample.ac4
 ```
 
+With `--profile`, add `--mode near` to start in near mode and follow each object's metadata. Add `--force-ajoc-mode` to compare both players with all objects fixed to near mode.
+
 [Project license](../LICENSE) · [mpv license text](../LICENSE-mpv) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
