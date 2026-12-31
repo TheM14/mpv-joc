@@ -227,10 +227,13 @@ def smoke(root, player, ffmpeg, system, ims):
         plugin = player.parent / 'cplugin/scripts/joc_mpv.dll'
         log = tmp / 'plugin.log'
         plugin_opts = f'joc-dialnorm=yes,joc-pcm=yes,joc-force-ajoc-mode=yes,joc-log={log.as_posix()}'
+        # Some launchers pass the surrounding double quotes through to argv.
+        config = tmp / 'player settings.conf'
+        config.write_text('ad=joc\nad-joc-binaural=no\nad-joc-pcm=yes\n'
+                          'ad-joc-dialnorm=yes\nad-joc-force-ajoc-mode=yes\n', encoding='utf-8')
         for mode, args in [
             ('ref', []),
-            ('native', ['--ad=joc', '--ad-joc-binaural=no', '--ad-joc-pcm=yes',
-                        '--ad-joc-dialnorm=yes', '--ad-joc-force-ajoc-mode=yes']),
+            ('native', [f'--include="{config.resolve()}"']),
             ('plugin', ['--script=' + str(plugin), '--script-opts=' + plugin_opts]),
         ]:
             run(player / 'mpv.exe', '--no-config', '--no-load-scripts', '--vo=null',

@@ -151,7 +151,8 @@ def main():
 
     for rel in ("meson.options", "meson.build", "filters/f_decoder_wrapper.c",
                 "filters/f_decoder_wrapper.h", "options/options.c", "options/options.h",
-                "demux/stheader.h", "demux/demux_lavf.c", "demux/demux.c", "player/audio.c"):
+                "demux/stheader.h", "demux/demux_lavf.c", "demux/demux.c", "player/audio.c",
+                "player/main.c"):
         tree.read(rel)
 
     add_after(tree, "meson.options",
@@ -161,6 +162,20 @@ def main():
     add_after(tree, "meson.build",
               "conf_data.set_quoted('DEFAULT_OPTICAL_DEVICE', optical_device)",
               "conf_data.set('HAVE_JOC', joc_enabled)\nconf_data.set10('HAVE_JOC_IMS', joc_ims)", "conf_data")
+
+    # A Windows launcher can pass --include="C:\...\mpv.conf" as one argv
+    # element, leaving the quotes in the actual filename.
+    add_after(tree, "player/main.c",
+              "    char *fname = mp_get_user_path(NULL, mpctx->global, filename);",
+              r"""#if HAVE_JOC && defined(_WIN32)
+    size_t len = strlen(fname);
+    if ((flags & M_SETOPT_FROM_CMDLINE) && len > 5 &&
+        fname[0] == '"' && fname[len - 1] == '"' && fname[2] == ':' &&
+        (fname[3] == '\\' || fname[3] == '/')) {
+        memmove(fname, fname + 1, len - 2);
+        fname[len - 2] = 0;
+    }
+#endif""", "quoted Windows config path")
 
     # Preserve lavf's timing, metadata, artwork and track selection. Only the
     # local file decoder needs a second handle for exact pre-roll after seeks.
