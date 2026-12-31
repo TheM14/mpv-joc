@@ -203,6 +203,13 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
 }
 
 int add_audio(mpv_handle* mpv, const Stream& stream, const char* url, const char* title) {
+    // audio-add select can leave aid pointing at this external track on
+    // the next file. Back up the current selection in mpv's file scope.
+    if (char* aid = mpv_get_property_string(mpv, "options/aid")) {
+        const int result = mpv_set_property_string(mpv, "file-local-options/aid", aid);
+        mpv_free(aid);
+        if (result < 0) joc_log::line("attach: cannot scope aid: %s", mpv_error_string(result));
+    }
     const char* arguments[] = {"audio-add", url, "select", title, nullptr};
     if (!stream.header.empty()) return mpv_command(mpv, arguments);
 
