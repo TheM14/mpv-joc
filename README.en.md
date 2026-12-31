@@ -6,9 +6,9 @@
 
 [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
 
-AC-4 playback supports local `.ac4` streams and M4A, MP4 or MOV files with a single unencrypted AC-4 track.
+Both integrations play local `.ac4` streams and M4A, MP4 or MOV files with a single unencrypted AC-4 track. The native player also streams A-JOC tracks in these containers over HTTP or HTTPS.
 
-- **A-JOC** uses [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) and the existing speaker layout, Rosella headphone model, Dialnorm, gain and 24-bit quantization settings. Background indexing begins during playback. You can seek immediately. The first jump beyond the indexed range may take a few extra seconds.
+- **A-JOC** uses [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) and the existing speaker layout, Rosella headphone model, Dialnorm, gain and 24-bit quantization settings. Local files are indexed in the background during playback. The first jump beyond the indexed range may take a few extra seconds.
 - **IMS** uses [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) for two-channel output at 48 kHz. It shares the headphone model, gain and 24-bit quantization settings. Speaker mode plays the stereo core. Speaker layouts and Dialnorm have no effect on IMS.
 
 ## Integration options
@@ -80,6 +80,8 @@ ad=joc
 ad-joc-binaural=no
 ad-joc-layout=2.0
 ```
+
+**For A-JOC in Feishin or another frontend**, select the native `mpv.exe` and have the media server send the original track. If the frontend passes `--no-config`, add `--include=C:\Tools\mpv-joc\mpv.conf` to its arguments, substituting your own configuration path. mpv caches the stream. Seeking outside the cache requires HTTP byte-range support on the server.
 
 <a name="check"></a>
 
@@ -219,7 +221,7 @@ WAV captures with `joc-attach=no` retain the order above. The mask is zero if WA
 | Ordinary PCM takeover fails in the plugin | Check `joc-ffmpeg` and the headphone model. Run `ffmpeg -buildconf` and look for `--enable-libsoxr`. |
 | Unknown `ad-joc-*` options | Check which player you launched. Stock mpv takes the plugin configuration. |
 | Wrong language after switching tracks | The plugin uses a fixed source. Select the original audio or use the native player and set `aid`. |
-| Audio differs briefly after seeking | A-JOC seeks on the same decoder and primes the renderer before the target. For E-AC-3 JOC, native pre-roll depends on the demuxer. Compare runs from the same starting point. |
+| Audio differs briefly after seeking | Local A-JOC restores decoder state from the index. Network A-JOC starts decoding earlier packets for pre-roll. E-AC-3 JOC pre-roll depends on the demuxer. Compare runs from the same starting point. |
 
 <a name="build"></a>
 

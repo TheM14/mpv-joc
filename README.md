@@ -6,9 +6,9 @@
 
 [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
 
-AC-4 支持本地 `.ac4` 裸流和含单条未加密 AC-4 音轨的 M4A、MP4、MOV 文件。
+两种接入方式都支持本地 `.ac4` 裸流和含单条未加密 AC-4 音轨的 M4A、MP4、MOV 文件。原生版还支持通过 HTTP 或 HTTPS 播放这些容器里的 A-JOC 音轨。
 
-- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。开始播放后，解码器在后台建立索引。可随时跳转，首次跳到索引尚未覆盖的位置可能需要多等几秒。
+- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。播放本地文件时，解码器在后台建立索引。首次跳到索引尚未覆盖的位置可能需要多等几秒。
 - **IMS** 使用 [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) 输出 48 kHz 双声道。可用同一耳机模型、增益和 24 位量化设置。扬声器模式播放立体声，布局和 Dialnorm 对 IMS 无效。
 
 ## 接入方式
@@ -80,6 +80,8 @@ ad=joc
 ad-joc-binaural=no
 ad-joc-layout=2.0
 ```
+
+**通过 Feishin 等前端播放 A-JOC** 时，选择原生版的 `mpv.exe`，让媒体服务器发送原始音轨。若前端使用 `--no-config`，请在额外参数中指定 `--include=C:\Tools\mpv-joc\mpv.conf`，将路径换成自己的配置文件。HTTP 播放由 mpv 缓存数据。跳到缓存外的位置需要服务器支持按字节范围读取。
 
 <a name="check"></a>
 
@@ -219,7 +221,7 @@ ad-joc-binaural=yes
 | 插件无法接管普通音频 | 检查 `joc-ffmpeg` 路径和双耳模型。运行 `ffmpeg -buildconf`，确认包含 `--enable-libsoxr`。 |
 | 未知的 `ad-joc-*` 选项 | 确认启动的是原生播放器。标准 mpv 使用插件配置。 |
 | 切换音轨后语言不对 | 插件的外部轨来自固定的源轨。切到原音轨，或改用原生版并指定 `aid`。 |
-| 跳转后开头与连续播放略有差异 | A-JOC 使用同一解码器定位，并提前渲染一段音频以恢复状态。E-AC-3 JOC 原生解码器可用的预卷取决于 mpv 的解复用器。请从相同起点比较 PCM。 |
+| 跳转后开头与连续播放略有差异 | 本地 A-JOC 从索引恢复解码状态。网络 A-JOC 从较早的音频包开始预卷。E-AC-3 JOC 可用的预卷取决于 mpv 的解复用器。请从相同起点比较 PCM。 |
 
 <a name="build"></a>
 

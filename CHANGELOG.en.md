@@ -14,6 +14,7 @@
 
 ### Playback fixes
 
+- The native player streams AC-4 A-JOC in M4A, MP4 and MOV over HTTP and HTTPS. On Windows, `--include` also accepts absolute drive paths passed with literal double quotes by a frontend.
 - Both integrations follow Dekophony’s speaker positions. This fixes swapped side and rear surrounds in the native 7.1 path. The plugin now distinguishes 7.1 from 5.1.2 and supports 6.0.
 - The plugin limits external track selection to the current file so the next file can play its only audio track.
 - The plugin selects the rendered track before playback begins and restores the previous mute state after probing. Closing a file releases active loopback connections and stops the container reader.

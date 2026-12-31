@@ -32,6 +32,8 @@ E-AC-3 和普通音频跳转时，解码器清空旧包、音频和时间戳，�
 
 A-JOC 在首次输出 PCM 时启动后台索引。`msg-level=ad=v` 可查看定位前已覆盖的 48 kHz 节目采样数和完成状态。索引不可用时仍可按需定位。扬声器和双耳分别预卷 16,384 和 81,920 个采样，起点向前对齐到 512 个采样的边界。双耳渲染块剩余的音频不足以播放到下一块生成时，解码器会先准备好下一块。
 
+HTTP 和 HTTPS 上的 M4A、MP4、MOV 使用 A-JOC 逐包解码。mpv 管理连接、认证、缓存和定位，解码器通过 `open_stream` 和 `push_packet` 接收 libavformat 拆出的音频包。精确跳转时会提前约两秒读取并预卷，原始音轨中的双耳模式覆盖设置仍然生效。使用 `msg-level=ad=v` 时，日志中的 `AC-4 A-JOC: packet input` 会显示起始时间戳。
+
 <a name="development"></a>
 
 ## 开发与构建
@@ -85,5 +87,7 @@ python -I tools/verify_ajoc.py `
 ```
 
 使用 `--profile` 时，可加上 `--mode near` 测试以近距离起播并跟随对象元数据的效果。再加上 `--force-ajoc-mode` 可验证固定近距离时两种接入方式的 PCM 是否一致。
+
+测试网络播放时，将示例文件换成带 A-JOC 音轨的本地 M4A、MP4 或 MOV，并加上 `--http`。脚本会在回环地址提供支持范围请求的临时服务，检查原生版的逐包解码路径、声道布局和采样数，并报告与本地播放的最大采样差值。
 
 [项目许可](../LICENSE) · [mpv 许可文本](../LICENSE-mpv) · [第三方声明](../THIRD_PARTY_NOTICES.md)
