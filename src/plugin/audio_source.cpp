@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "audio/decode/joc_layout.h"
 #include "log.h"
 
 namespace joc_mpv {
@@ -16,7 +17,7 @@ Source::Source() = default;
 Source::~Source() { close(); }
 
 bool Source::open(const std::string& path, const joc_decode::Settings& settings,
-                  double duration_seconds, std::string* error) {
+                  double duration_seconds, bool attach, std::string* error) {
     close();
     std::lock_guard<std::mutex> guard(mutex_);
     int24_ = settings.force_int24;
@@ -39,6 +40,25 @@ bool Source::open(const std::string& path, const joc_decode::Settings& settings,
 #endif
     {
         if (!open_dekophony(path, settings, error)) return false;
+    }
+    mask_ = 3; // FL, FR for stereo, binaural and IMS
+    if (channels_ > 2) {
+        joc_speaker_map map{};
+        if (joc_map_speakers(settings.speaker_layout.c_str(), &map) != channels_) {
+            if (error) *error = "cannot map Dekophony speaker layout " + settings.speaker_layout;
+            engine_.stop();
+            return false;
+        }
+        mask_ = map.mask;
+        for (unsigned i = 0; i < channels_; ++i) {
+            if (map.order[i] == i) continue;
+            // Manual WAV captures always retain the renderer's original order.
+            if (attach) order_.assign(map.order, map.order + channels_);
+            else mask_ = 0;
+            break;
+        }
+        joc_log::line("speaker map: %s, output mask 0x%llx", map.mpv,
+                      static_cast<unsigned long long>(mask_));
     }
     produced_bytes_ = 0;
     carry_.clear();
@@ -86,6 +106,7 @@ void Source::close() {
         pcm_.stop();
     }
     open_ = false;
+    order_.clear();
     pcm_mode_ = false;
     channels_ = 0;
     total_samples_ = 0;
@@ -157,6 +178,14 @@ std::size_t Source::read(std::uint64_t data_byte_offset, std::uint8_t* out, std:
                             : engine_.read(block_.data(), want, error);
         }
         if (got == 0) break;
+        if (!order_.empty()) {
+            for (std::size_t i = 0; i < got; ++i) {
+                float* frame = block_.data() + i * channels_;
+                float reordered[JOC_MAX_SPEAKERS];
+                for (unsigned ch = 0; ch < channels_; ++ch) reordered[ch] = frame[order_[ch]];
+                std::copy_n(reordered, channels_, frame);
+            }
+        }
         produced_bytes_ += static_cast<std::uint64_t>(got) * frame_bytes;
 
         std::size_t produced = 0;

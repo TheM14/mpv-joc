@@ -6,8 +6,8 @@
 // upstream frontends, so the delivered samples match them bit for bit.
 //
 // The track is served over a loopback HTTP range endpoint backed by the
-// renderer: mpv reads it as an ordinary seekable WAV, which is what lets its
-// demuxer, cache, A/V sync, WASAPI output and seeking all keep working.
+// renderer. Use a WAV header when possible and a 64-bit channel mask with
+// mpv's libavformat PCM demuxer for top middle and wide speakers.
 
 #include <winsock2.h>
 #include <windows.h>
@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 
@@ -39,6 +40,7 @@
 namespace {
 
 constexpr const char* kResource = "/joc.wav";
+constexpr const char* kRawResource = "/joc.pcm";
 
 std::string plugin_directory() { return joc_decode::component_directory(); }
 
@@ -105,7 +107,7 @@ std::uint64_t leading_tag_bytes(const std::string& path) {
     return 10u + size + footer;
 }
 
-// The WAV the plugin serves: header plus the rendered data chunk.
+// An empty header denotes the raw PCM transport for extended layouts.
 struct Stream {
     std::shared_ptr<joc_mpv::Source> source;
     std::string header;
@@ -116,7 +118,6 @@ struct Stream {
         return output_label + " " + std::to_string(source->channels()) + "ch";
     }
 
-    std::uint64_t total_bytes = 0;
     std::size_t write_bytes = 65536;
     bool verbose = false;
     // Only the newest request may read from the renderer: a request that mpv
@@ -134,12 +135,13 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
         response->status = 400;
         return;
     }
-    if (request.target.compare(0, std::strlen(kResource), kResource) != 0) {
+    const bool raw = stream->header.empty();
+    if (request.target != (raw ? kRawResource : kResource)) {
         response->status = 404;
         return;
     }
     const std::uint64_t header_size = stream->header.size();
-    const std::uint64_t total = stream->total_bytes;
+    const std::uint64_t total = header_size + stream->source->data_bytes();
     const std::uint64_t start = request.has_range ? request.range_start : 0;
     if (start >= total) {
         response->status = 416;
@@ -154,7 +156,7 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
         return;
     }
     response->status = request.has_range ? 206 : 200;
-    response->headers = "Content-Type: audio/wav\r\n";
+    response->headers = raw ? "Content-Type: application/octet-stream\r\n" : "Content-Type: audio/wav\r\n";
     response->headers += "Accept-Ranges: bytes\r\n";
     if (request.has_range) {
         response->headers += "Content-Range: bytes " + std::to_string(start) + "-" +
@@ -166,7 +168,7 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
                       static_cast<unsigned long long>(total));
     }
     const unsigned generation = stream->generation.fetch_add(1) + 1;
-    response->stream = [stream, start, last, header_size, total, generation](
+    response->stream = [stream, start, last, header_size, generation](
                            joc_mpv::ResponseWriter& writer) {
         std::vector<std::uint8_t> buffer(stream->write_bytes);
         std::uint64_t offset = start;
@@ -198,6 +200,40 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
             offset += got;
         }
     };
+}
+
+int add_audio(mpv_handle* mpv, const Stream& stream, const char* url, const char* title) {
+    const char* arguments[] = {"audio-add", url, "select", title, nullptr};
+    if (!stream.header.empty()) return mpv_command(mpv, arguments);
+
+    // audio-add opens the external demuxer synchronously. Restore the
+    // original options (including the full key/value list) on every exit.
+    const std::string params = "sample_rate=48000,ch_layout=" + std::to_string(stream.source->channel_mask());
+    struct Option {
+        const char* name;
+        const char* value;
+        mpv_node saved{};
+    } options[] = {
+        {"options/demuxer-lavf-o", params.c_str()},
+        {"options/demuxer-lavf-format", stream.source->bits_per_sample() == 24 ? "s24le" : "f32le"},
+        {"options/audio-demuxer", "lavf"},
+    };
+    int result = 0;
+    for (auto& option : options) {
+        result = mpv_get_property(mpv, option.name, MPV_FORMAT_NODE, &option.saved);
+        if (result < 0) break;
+        result = mpv_set_property_string(mpv, option.name, option.value);
+        if (result < 0) break;
+    }
+    if (result >= 0) result = mpv_command(mpv, arguments);
+    for (auto it = std::rbegin(options); it != std::rend(options); ++it) {
+        if (it->saved.format == MPV_FORMAT_NONE) continue;
+        const int restored = mpv_set_property(mpv, it->name, MPV_FORMAT_NODE, &it->saved);
+        if (restored < 0)
+            joc_log::line("attach: cannot restore %s: %s", it->name, mpv_error_string(restored));
+        mpv_free_node_contents(&it->saved);
+    }
+    return result;
 }
 
 struct Plugin {
@@ -400,7 +436,7 @@ struct Plugin {
 
         auto source = std::make_shared<joc_mpv::Source>();
         std::string error;
-        if (!source->open(path, settings, duration, &error)) {
+        if (!source->open(path, settings, duration, config.attach, &error)) {
             joc_log::line("start: renderer failed for %s: %s", path.c_str(), error.c_str());
             osd(mpv, (settings.ims ? "AC-4 IMS: " : "JOC: ") + error);
             return false;
@@ -411,10 +447,13 @@ struct Plugin {
         created->codec_label = settings.ims ? "AC-4 IMS" : "JOC";
         created->output_label = settings.output == joc_decode::Output::kBinaural
                                     ? "binaural" : settings.ims ? "stereo" : settings.speaker_layout;
-        created->header = joc_mpv::wav_header(
-            source->channels(), source->bits_per_sample(),
-            joc_mpv::channel_mask(source->channels()), source->data_bytes());
-        created->total_bytes = created->header.size() + source->data_bytes();
+        const auto mask = source->channel_mask();
+        if (mask <= 0x3ffff || !config.attach) {
+            // WAVE defines speaker positions only up to TOP_BACK_RIGHT.
+            const auto wave_mask = mask <= 0x3ffff ? static_cast<std::uint32_t>(mask) : 0u;
+            created->header = joc_mpv::wav_header(
+                source->channels(), source->bits_per_sample(), wave_mask, source->data_bytes());
+        }
         const double per_write = config.chunk_seconds * 48000.0 *
                                  static_cast<double>(source->bytes_per_frame());
         created->write_bytes = static_cast<std::size_t>(
@@ -438,7 +477,8 @@ struct Plugin {
         stream = created;
         server = std::move(http);
         current_path = path;
-        url = "http://127.0.0.1:" + std::to_string(port) + kResource;
+        url = "http://127.0.0.1:" + std::to_string(port) +
+              (stream->header.empty() ? kRawResource : kResource);
         probed_joc = true;
         joc_log::line("prepare: %s -> %s (%s, %s)", path.c_str(), url.c_str(),
                       stream->format_channels().c_str(),
@@ -458,8 +498,7 @@ struct Plugin {
             return;
         }
         const std::string title = stream->codec_label + " " + stream->output_label;
-        const char* arguments[] = {"audio-add", url.c_str(), "select", title.c_str(), nullptr};
-        const int result = mpv_command(mpv, arguments);
+        const int result = add_audio(mpv, *stream, url.c_str(), title.c_str());
         if (result < 0) {
             joc_log::line("attach: audio-add failed: %s", mpv_error_string(result));
             osd(mpv, stream->codec_label + ": audio-add failed: " + mpv_error_string(result));

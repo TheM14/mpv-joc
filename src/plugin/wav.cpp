@@ -5,9 +5,6 @@
 namespace joc_mpv {
 namespace {
 
-constexpr std::uint32_t kFl = 0x00000001u;
-constexpr std::uint32_t kFr = 0x00000002u;
-
 void put_u16(std::string* out, std::uint16_t value) {
     char bytes[2];
     std::memcpy(bytes, &value, 2);
@@ -53,12 +50,6 @@ void put_fmt(std::string* out, unsigned channels, unsigned bits, std::uint32_t m
 }
 
 }  // namespace
-
-std::uint32_t channel_mask(unsigned channels) {
-    // No mask above stereo: the channel order is the renderer's, and a WAVE mask
-    // would claim a different one.  Two channels are plain stereo.
-    return channels == 2 ? (kFl | kFr) : 0;
-}
 
 std::string wav_header(unsigned channels, unsigned bits_per_sample, std::uint32_t mask,
                        std::uint64_t data_bytes) {

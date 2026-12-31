@@ -30,8 +30,8 @@ bool truthy(const std::string& value) {
 }
 
 // The layout names the renderer accepts, in the order its reference lists them.
-const char* const kLayouts[] = {"2.0",   "3.1",   "4.0",   "5.1",   "7.1",   "5.1.2",
-                                "5.1.4", "7.1.2", "7.1.4", "9.1.4", "9.1.6"};
+const char* const kLayouts[] = {"2.0",   "3.1",   "4.0",   "5.1",   "6.0",   "7.1",
+                                "5.1.2", "5.1.4", "7.1.2", "7.1.4", "9.1.4", "9.1.6"};
 
 }  // namespace
 

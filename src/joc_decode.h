@@ -107,10 +107,6 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-// Channel count of a named layout, or 0 when the layout is not one of the
-// layouts the core accepts.
-unsigned speaker_channels(const std::string& layout);
-
 // Directory this component's DLL was loaded from.  The default HRTF folder is
 // <that directory>\HRTF, the same place the reference CLI looks next to its exe.
 std::string component_directory();

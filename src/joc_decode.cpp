@@ -167,27 +167,6 @@ bool spawn_ffmpeg(std::wstring& command, HANDLE input, HANDLE output, HANDLE log
     return started;
 }
 
-// The layouts the core accepts, with their channel counts.  The counts have to
-// stay in step with the core's table.
-struct LayoutEntry {
-    const char* name;
-    unsigned channels;
-};
-
-const LayoutEntry kLayouts[] = {
-    {"2.0", 2},
-    {"3.1", 4},
-    {"4.0", 4},
-    {"5.1", 6},
-    {"7.1", 8},
-    {"5.1.2", 8},
-    {"5.1.4", 10},
-    {"7.1.2", 10},
-    {"7.1.4", 12},
-    {"9.1.4", 14},
-    {"9.1.6", 16},
-};
-
 // Source sample a time offset names, rounded the way the core rounds a position
 // (pfc::rint64, i.e. llrint: to nearest, ties to even).
 std::int64_t sample_of_seconds(double seconds) {
@@ -198,13 +177,6 @@ std::int64_t sample_of_seconds(double seconds) {
 }
 
 }  // namespace
-
-unsigned speaker_channels(const std::string& layout) {
-    for (const LayoutEntry& entry : kLayouts) {
-        if (layout == entry.name) return entry.channels;
-    }
-    return 0;
-}
 
 namespace {
 
@@ -442,13 +414,12 @@ bool Engine::start(const std::string& input_path, const Settings& settings, std:
     dekophony_stream_status_info status{};
     status.struct_size = sizeof(status);
     status.struct_version = DEKOPHONY_ABI_VERSION;
-    if (impl.api.status(impl.stream, &status) == DEKOPHONY_OK && status.output_channels != 0u) {
-        impl.channels = status.output_channels;
-    } else {
-        impl.channels = (settings.output == Output::kBinaural)
-                            ? 2u
-                            : speaker_channels(settings.speaker_layout);
+    if (impl.api.status(impl.stream, &status) != DEKOPHONY_OK || !status.output_channels) {
+        if (error) *error = "cannot determine the renderer's output channel count";
+        stop();
+        return false;
     }
+    impl.channels = status.output_channels;
     joc_log::line("core: stream created, %u output channel(s), layout=%s, hrtf=%s", impl.channels,
                     settings.speaker_layout.c_str(),
                     hrtf_in_use.empty() ? "(none)" : hrtf_in_use.c_str());

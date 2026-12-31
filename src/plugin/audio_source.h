@@ -24,10 +24,11 @@ public:
     Source& operator=(const Source&) = delete;
 
     bool open(const std::string& path, const joc_decode::Settings& settings, double duration_seconds,
-              std::string* error);
+              bool attach, std::string* error);
     void close();
 
     unsigned channels() const { return channels_; }
+    std::uint64_t channel_mask() const { return mask_; }
     bool is_ims() const {
 #ifdef JOC_HAS_IMS
         return ims_ != nullptr;
@@ -58,6 +59,8 @@ private:
     bool open_ = false;
     bool int24_ = false;
     unsigned channels_ = 0;
+    std::uint64_t mask_ = 0;
+    std::vector<std::uint8_t> order_;
     double duration_ = 0.0;
     std::uint64_t total_samples_ = 0;
     // Bytes the renderer has produced since the last reposition, counted from
