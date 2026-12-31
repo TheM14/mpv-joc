@@ -23,28 +23,34 @@ bool Source::open(const std::string& path, const joc_decode::Settings& settings,
     int24_ = settings.force_int24;
     duration_ = duration_seconds;
     pcm_mode_ = settings.pcm_takeover;
-#ifdef JOC_HAS_IMS
-    if (settings.ims) {
-        joc_ims_error detail{};
-        const char *profile = settings.output == joc_decode::Output::kBinaural
-                                  ? settings.hrtf_file.c_str() : nullptr;
-        ims_ = joc_ims_open(path.c_str(), profile, settings.gain_db, settings.ims_bands, &detail);
-        if (!ims_) {
+    if (settings.ac4) {
+        joc_ac4_options opts{};
+        if (settings.output == joc_decode::Output::kBinaural)
+            opts.profile = settings.hrtf_file.c_str();
+        opts.layout = settings.speaker_layout.c_str();
+        opts.gain_db = settings.gain_db;
+        opts.tail_seconds = settings.tail_seconds;
+        opts.mode = static_cast<int>(settings.binaural_mode);
+        opts.filterbank = static_cast<int>(settings.rosella_filterbank);
+        opts.ims_bands = settings.ims_bands;
+        opts.dialnorm = settings.dialnorm;
+        opts.playback = attach;
+        joc_ac4_error detail{};
+        ac4_ = joc_ac4_open(path.c_str(), &opts, &ac4_info_, &detail);
+        if (!ac4_) {
             if (error) *error = detail.message;
             return false;
         }
-        channels_ = 2;
-        total_samples_ = joc_ims_count(ims_);
+        channels_ = ac4_info_.channels;
+        total_samples_ = ac4_info_.samples;
         duration_ = static_cast<double>(total_samples_) / 48000.0;
-    } else
-#endif
-    {
+    } else {
         if (!open_dekophony(path, settings, error)) return false;
     }
     mask_ = 3; // FL, FR for stereo, binaural and IMS
     if (channels_ > 2) {
-        joc_speaker_map map{};
-        if (joc_map_speakers(settings.speaker_layout.c_str(), &map) != channels_) {
+        joc_speaker_map map = ac4_info_.speakers;
+        if (!ac4_ && joc_map_speakers(settings.speaker_layout.c_str(), &map) != channels_) {
             if (error) *error = "cannot map Dekophony speaker layout " + settings.speaker_layout;
             engine_.stop();
             return false;
@@ -97,10 +103,9 @@ bool Source::open_dekophony(const std::string& path, const joc_decode::Settings&
 
 void Source::close() {
     std::lock_guard<std::mutex> guard(mutex_);
-#ifdef JOC_HAS_IMS
-    joc_ims_close(ims_);
-    ims_ = nullptr;
-#endif
+    joc_ac4_close(ac4_);
+    ac4_ = nullptr;
+    ac4_info_ = {};
     if (open_) {
         engine_.stop();
         pcm_.stop();
@@ -116,8 +121,9 @@ void Source::close() {
 }
 
 std::size_t Source::read(std::uint64_t data_byte_offset, std::uint8_t* out, std::size_t count,
-                         std::string* error) {
+                         std::string* error, std::function<bool()> cancelled) {
     std::lock_guard<std::mutex> guard(mutex_);
+    if (cancelled()) return 0;
     if (!open_) {
         if (error != nullptr) *error = "the renderer is not running";
         return 0;
@@ -136,9 +142,15 @@ std::size_t Source::read(std::uint64_t data_byte_offset, std::uint8_t* out, std:
                       static_cast<unsigned long long>(sample),
                       static_cast<unsigned long long>(deliverable),
                       static_cast<unsigned long long>(data_byte_offset));
-        if (pcm_mode_) {
+        if (is_ajoc()) {
+            bool complete;
+            int index_error;
+            const auto covered = joc_ac4_indexed(ac4_, &complete, &index_error);
+            joc_log::line("A-JOC: indexed %llu samples, complete=%d error=%d",
+                          static_cast<unsigned long long>(covered), complete, index_error);
+        } else if (pcm_mode_) {
             if (!pcm_.seek(static_cast<double>(sample) / 48000.0, duration_, error)) return 0;
-        } else if (!is_ims() && !engine_.seek(static_cast<double>(sample) / 48000.0, duration_, error)) {
+        } else if (!ac4_ && !engine_.seek(static_cast<double>(sample) / 48000.0, duration_, error)) {
             return 0;
         }
         produced_bytes_ = sample * frame_bytes;
@@ -161,19 +173,22 @@ std::size_t Source::read(std::uint64_t data_byte_offset, std::uint8_t* out, std:
         const std::size_t want =
             static_cast<std::size_t>(std::min<std::uint64_t>(kBlockFrames, remaining_samples));
         std::size_t got;
-#ifdef JOC_HAS_IMS
-        if (ims_) {
-            joc_ims_error detail{};
-            const int n = joc_ims_read(ims_, produced_bytes_ / frame_bytes, block_.data(),
-                                       static_cast<int>(want), &detail);
+        if (ac4_) {
+            joc_ac4_error detail{};
+            auto abort = [](void* ctx) { return (*static_cast<std::function<bool()>*>(ctx))(); };
+            const int n = joc_ac4_read(ac4_, produced_bytes_ / frame_bytes, block_.data(),
+                                       static_cast<int>(want), abort, &cancelled, &detail);
+            if (n == JOC_AC4_CANCELLED) {
+                // Any byte offset within this frame belonged to the old range.
+                skip_bytes_ = 0;
+                return 0;
+            }
             if (n < 0) {
                 if (error) *error = detail.message;
                 break;
             }
             got = static_cast<std::size_t>(n);
-        } else
-#endif
-        {
+        } else {
             got = pcm_mode_ ? pcm_.read(block_.data(), want, error)
                             : engine_.read(block_.data(), want, error);
         }

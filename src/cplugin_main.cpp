@@ -1,4 +1,4 @@
-// mpv C plugin: E-AC-3 JOC and optional AC-4 IMS playback.
+// mpv C plugin: E-AC-3 JOC, AC-4 A-JOC and optional AC-4 IMS playback.
 //
 // mpv decodes the file's video and its E-AC-3 bed normally; this plugin adds a
 // second audio track that carries the object-audio rendering.  The rendering
@@ -113,6 +113,7 @@ struct Stream {
     std::string header;
     std::string output_label;
     std::string codec_label;
+    bool bare_ajoc = false;
 
     std::string format_channels() const {
         return output_label + " " + std::to_string(source->channels()) + "ch";
@@ -181,14 +182,16 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
             if (!writer.write(stream->header.data() + offset, take)) return;
             offset += take;
         }
+        auto cancelled = [&] { return stream->generation.load() != generation; };
         while (offset <= last) {
-            if (stream->generation.load() != generation) break;
+            if (cancelled()) break;
             std::size_t want = static_cast<std::size_t>(
                 std::min<std::uint64_t>(buffer.size(), last + 1 - offset));
             if (want == 0) break;
             std::string error;
             const std::size_t got =
-                stream->source->read(offset - header_size, buffer.data(), want, &error);
+                stream->source->read(offset - header_size, buffer.data(), want, &error, cancelled);
+            if (cancelled()) break;
             if (got == 0) {
                 if (stream->verbose) {
                     joc_log::line("http: stream ended at %llu: %s",
@@ -202,6 +205,81 @@ void serve_request(const std::shared_ptr<Stream>& stream, const joc_mpv::HttpReq
     };
 }
 
+// Keep demuxer overrides only while mpv opens the PCM stream. audio-add is
+// synchronous. A bare A-JOC input instead spans on_load to on_preloaded.
+class PcmOptions {
+    struct Saved {
+        const char* name;
+        mpv_node value{};
+    };
+    mpv_handle* mpv_;
+    std::vector<Saved> saved_;
+
+    int set(const char* name, const char* value) {
+        Saved entry{name};
+        int result = mpv_get_property(mpv_, name, MPV_FORMAT_NODE, &entry.value);
+        if (result < 0) return result;
+        saved_.push_back(entry);
+        return mpv_set_property_string(mpv_, name, value);
+    }
+
+public:
+    explicit PcmOptions(mpv_handle* mpv) : mpv_(mpv) {}
+    PcmOptions(const PcmOptions&) = delete;
+    PcmOptions& operator=(const PcmOptions&) = delete;
+
+    ~PcmOptions() {
+        for (auto it = saved_.rbegin(); it != saved_.rend(); ++it) {
+            int result = mpv_set_property(mpv_, it->name, MPV_FORMAT_NODE, &it->value);
+            if (result < 0)
+                joc_log::line("attach: cannot restore %s: %s", it->name, mpv_error_string(result));
+            mpv_free_node_contents(&it->value);
+        }
+    }
+
+    int apply(const Stream& stream, bool main_input) {
+        const bool wave = !stream.header.empty();
+        if (wave && !stream.source->is_ajoc()) return 0;
+        // WAV packet timestamps spaced 1/32 s apart are exactly representable.
+        // This avoids one-sample truncation at common seek and trim boundaries.
+        const std::string params = wave
+            ? "max_size=" + std::to_string((48000u / 32) * stream.source->bytes_per_frame())
+            : "sample_rate=48000,ch_layout=" + std::to_string(stream.source->channel_mask());
+        int result = set("options/demuxer-lavf-o", params.c_str());
+        if (result < 0) return result;
+        if (!wave) {
+            result = set("options/demuxer-lavf-format",
+                         stream.source->bits_per_sample() == 24 ? "s24le" : "f32le");
+            if (result < 0) return result;
+            result = set(main_input ? "options/demuxer" : "options/audio-demuxer", "lavf");
+            if (result < 0) return result;
+            if (stream.source->is_ajoc()) {
+                // Raw PCM is sample-addressable. mpv's packet-aligned PCM
+                // seek workaround can leave the clip point one sample early.
+                result = set("options/demuxer-lavf-hacks", "no");
+                if (result < 0) return result;
+            }
+        }
+        if (stream.source->is_ajoc()) {
+            // The format is known. Probing megabytes of rendered audio can take
+            // seconds with Rosella. Keep long seeks off the main filter graph.
+            result = set("options/demuxer-lavf-probe-info", "no");
+            if (result < 0) return result;
+            // This option is live, unlike the format parameters above. Treat
+            // loopback like a local file for the rest of playback. Resuming a
+            // short cached fragment can underrun while seeking to the next gap.
+            if (char* cache = mpv_get_property_string(mpv_, "options/demuxer-seekable-cache")) {
+                if (std::strcmp(cache, "auto") == 0)
+                    mpv_set_property_string(mpv_, "file-local-options/demuxer-seekable-cache", "no");
+                mpv_free(cache);
+            }
+            int queue = mpv_set_property_string(mpv_, "file-local-options/ad-queue-enable", "yes");
+            if (queue < 0) joc_log::line("attach: cannot enable audio queue: %s", mpv_error_string(queue));
+        }
+        return 0;
+    }
+};
+
 int add_audio(mpv_handle* mpv, const Stream& stream, const char* url, const char* title) {
     // audio-add select can leave aid pointing at this external track on
     // the next file. Back up the current selection in mpv's file scope.
@@ -210,37 +288,11 @@ int add_audio(mpv_handle* mpv, const Stream& stream, const char* url, const char
         mpv_free(aid);
         if (result < 0) joc_log::line("attach: cannot scope aid: %s", mpv_error_string(result));
     }
+    PcmOptions options(mpv);
+    const int result = options.apply(stream, false);
+    if (result < 0) return result;
     const char* arguments[] = {"audio-add", url, "select", title, nullptr};
-    if (!stream.header.empty()) return mpv_command(mpv, arguments);
-
-    // audio-add opens the external demuxer synchronously. Restore the
-    // original options (including the full key/value list) on every exit.
-    const std::string params = "sample_rate=48000,ch_layout=" + std::to_string(stream.source->channel_mask());
-    struct Option {
-        const char* name;
-        const char* value;
-        mpv_node saved{};
-    } options[] = {
-        {"options/demuxer-lavf-o", params.c_str()},
-        {"options/demuxer-lavf-format", stream.source->bits_per_sample() == 24 ? "s24le" : "f32le"},
-        {"options/audio-demuxer", "lavf"},
-    };
-    int result = 0;
-    for (auto& option : options) {
-        result = mpv_get_property(mpv, option.name, MPV_FORMAT_NODE, &option.saved);
-        if (result < 0) break;
-        result = mpv_set_property_string(mpv, option.name, option.value);
-        if (result < 0) break;
-    }
-    if (result >= 0) result = mpv_command(mpv, arguments);
-    for (auto it = std::rbegin(options); it != std::rend(options); ++it) {
-        if (it->saved.format == MPV_FORMAT_NONE) continue;
-        const int restored = mpv_set_property(mpv, it->name, MPV_FORMAT_NODE, &it->saved);
-        if (restored < 0)
-            joc_log::line("attach: cannot restore %s: %s", it->name, mpv_error_string(restored));
-        mpv_free_node_contents(&it->saved);
-    }
-    return result;
+    return mpv_command(mpv, arguments);
 }
 
 struct Plugin {
@@ -248,6 +300,7 @@ struct Plugin {
     joc_mpv::Config config;
     std::unique_ptr<joc_mpv::HttpServer> server;
     std::shared_ptr<Stream> stream;
+    std::unique_ptr<PcmOptions> opening_pcm;
     std::string current_path;   // the file a stream was prepared for
     std::string url;
     // The last file a probe answered for, so a rejected input is not probed a
@@ -263,6 +316,7 @@ struct Plugin {
     bool saved_mute = false;
 
     void stop_stream() {
+        opening_pcm.reset();
         if (stream) stream->generation.fetch_add(1);
         if (server) server->stop();
         if (stream && stream->source) stream->source->close();
@@ -335,7 +389,8 @@ struct Plugin {
         return false;
     }
 
-    bool probe(const std::string& path, joc_decode::Settings* settings, double* duration) {
+    bool probe(const std::string& path, joc_decode::Settings* settings, double* duration,
+               bool* bare_ac4) {
         const std::uint64_t tag_bytes = leading_tag_bytes(path);
         const joc_decode::FileProbe bare = joc_decode::probe_file(config.core_dll, path, 0, tag_bytes);
         if (bare.joc_config >= 0) {
@@ -347,13 +402,12 @@ struct Plugin {
             return true;
         }
         const joc_container::Result container = joc_container::scan(path);
-#ifdef JOC_HAS_IMS
         if (container.ac4 && !container.eac3) {
-            settings->ims = true;
+            settings->ac4 = true;
+            *bare_ac4 = container.kind == joc_container::Kind::kNone;
             joc_log::line("probe: %s carries AC-4 (%s)", path.c_str(), container.detail.c_str());
             return true;
         }
-#endif
         if (container.kind == joc_container::Kind::kNone || !container.eac3) {
             if (config.pcm && (pcm_extension(path) || container.kind != joc_container::Kind::kNone)) {
                 settings->pcm_takeover = true;
@@ -411,7 +465,8 @@ struct Plugin {
         settings.seek_preroll_frames = joc_decode::kJocSeekPrerollFrames;
 
         double duration = 0.0;
-        if (!probe(path, &settings, &duration)) return false;
+        bool bare_ac4 = false;
+        if (!probe(path, &settings, &duration, &bare_ac4)) return false;
 
         // The cplugin's PCM renderer always produces binaural stereo.
         if (settings.pcm_takeover) {
@@ -422,19 +477,19 @@ struct Plugin {
             settings.hrtf_file = default_hrtf_file();
         }
 
-        if (settings.ims && settings.output == joc_decode::Output::kBinaural &&
+        if (settings.ac4 && settings.output == joc_decode::Output::kBinaural &&
             settings.hrtf_file.empty()) {
             settings.output = joc_decode::Output::kSpeaker;
-            joc_log::line("AC-4 IMS: no HRTF found, using stereo core");
+            joc_log::line("AC-4: no HRTF found, using speaker output or IMS stereo");
         }
-        // IMS counts presentation samples itself, including MP4 edits.
-        if (!(duration > 0.0) && !settings.ims) {
+        // Both AC-4 decoders count presentation samples, including MP4 edits.
+        if (!(duration > 0.0) && !settings.ac4) {
             double from_player = 0.0;
             if (mpv_get_property(mpv, "duration", MPV_FORMAT_DOUBLE, &from_player) >= 0) {
                 duration = from_player;
             }
         }
-        if (!(duration > 0.0) && !settings.pcm_takeover && !settings.ims) {
+        if (!(duration > 0.0) && !settings.pcm_takeover && !settings.ac4) {
             joc_log::line("start: no duration for %s, leaving the input to mpv", path.c_str());
             osd(mpv, "JOC: unknown duration, plugin skipped");
             return false;
@@ -445,15 +500,17 @@ struct Plugin {
         std::string error;
         if (!source->open(path, settings, duration, config.attach, &error)) {
             joc_log::line("start: renderer failed for %s: %s", path.c_str(), error.c_str());
-            osd(mpv, (settings.ims ? "AC-4 IMS: " : "JOC: ") + error);
+            osd(mpv, (settings.ac4 ? "AC-4: " : "JOC: ") + error);
             return false;
         }
 
         auto created = std::make_shared<Stream>();
         created->source = source;
-        created->codec_label = settings.ims ? "AC-4 IMS" : "JOC";
+        created->bare_ajoc = bare_ac4 && source->is_ajoc();
+        const bool ims = settings.ac4 && !source->is_ajoc();
+        created->codec_label = source->is_ajoc() ? "AC-4 A-JOC" : ims ? "AC-4 IMS" : "JOC";
         created->output_label = settings.output == joc_decode::Output::kBinaural
-                                    ? "binaural" : settings.ims ? "stereo" : settings.speaker_layout;
+                                    ? "binaural" : ims ? "stereo" : settings.speaker_layout;
         const auto mask = source->channel_mask();
         if (mask <= 0x3ffff || !config.attach) {
             // WAVE defines speaker positions only up to TOP_BACK_RIGHT.
@@ -465,6 +522,10 @@ struct Plugin {
                                  static_cast<double>(source->bytes_per_frame());
         created->write_bytes = static_cast<std::size_t>(
             std::min(4.0 * 1024.0 * 1024.0, std::max(16.0 * 1024.0, per_write)));
+        // Deliver one AC-4 block promptly even for large Rosella scenes.
+        if (source->is_ajoc())
+            created->write_bytes = std::min<std::size_t>(created->write_bytes,
+                                                         2048u * source->bytes_per_frame());
         created->verbose = config.verbose;
 
         auto http = std::make_unique<joc_mpv::HttpServer>();
@@ -490,8 +551,27 @@ struct Plugin {
         joc_log::line("prepare: %s -> %s (%s, %s)", path.c_str(), url.c_str(),
                       stream->format_channels().c_str(),
                       settings.pcm_takeover ? config.ffmpeg.c_str() :
-                      settings.ims ? "native AC-4 IMS" : "native E-AC-3");
+                      source->is_ajoc() ? "native AC-4 A-JOC" : ims ? "native AC-4 IMS" : "native E-AC-3");
         return true;
+    }
+
+    // Some stock demuxers cannot seek a bare AC-4 stream or report its
+    // duration. With no other tracks to preserve, use our seekable PCM as
+    // the main input. Leave the playlist path and resume identity intact.
+    void open_bare_ajoc() {
+        if (!config.attach || !stream->bare_ajoc || attach_attempted) return;
+        auto options = std::make_unique<PcmOptions>(mpv);
+        int result = options->apply(*stream, true);
+        if (result >= 0)
+            result = mpv_set_property_string(mpv, "stream-open-filename", url.c_str());
+        if (result < 0) {
+            joc_log::line("AC-4 A-JOC: cannot open PCM directly: %s", mpv_error_string(result));
+            return; // Fall back to audio-add at on_preloaded.
+        }
+        opening_pcm = std::move(options);
+        attach_attempted = true;
+        restore_bed();
+        joc_log::line("attach: AC-4 A-JOC as main input (%s)", stream->format_channels().c_str());
     }
 
     // Adds the prepared stream as a selected audio track and lets the player's
@@ -589,15 +669,24 @@ extern "C" __declspec(dllexport) int mpv_open_cplugin(mpv_handle* handle) {
     if (plugin.config.enabled &&
         mpv_hook_add(handle, 0, "on_preloaded", 50) < 0)
         joc_log::line("plugin: cannot synchronize the startup probe");
+    if (plugin.config.enabled && plugin.config.attach &&
+        mpv_hook_add(handle, 1, "on_load", 50) < 0)
+        joc_log::line("plugin: cannot intercept bare A-JOC inputs");
 
     for (;;) {
         mpv_event* event = mpv_wait_event(handle, -1);
         if (event == nullptr) continue;
         switch (event->event_id) {
             case MPV_EVENT_HOOK:
-                if (plugin.stream && (plugin.config.mute_until_ready || plugin.stream->source->is_ims()) &&
-                    plugin.current_path == read_string_property(handle, "path"))
-                    plugin.attach();
+                if (event->reply_userdata == 1) {
+                    if (plugin.stream && plugin.current_path == read_string_property(handle, "path"))
+                        plugin.open_bare_ajoc();
+                } else {
+                    plugin.opening_pcm.reset();
+                    if (plugin.stream && (plugin.config.mute_until_ready || plugin.stream->source->is_ac4()) &&
+                        plugin.current_path == read_string_property(handle, "path"))
+                        plugin.attach();
+                }
                 mpv_hook_continue(handle, static_cast<mpv_event_hook*>(event->data)->id);
                 break;
             case MPV_EVENT_START_FILE: {

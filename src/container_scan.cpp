@@ -551,13 +551,11 @@ Result scan(const std::string& path, std::size_t max_bytes) {
         result.detail = "cannot read the file header";
         return result;
     }
-#ifdef JOC_HAS_IMS
     if (head[0] == 0xAC && (head[1] == 0x40 || head[1] == 0x41)) {
         result.ac4 = true;
         result.detail = "AC-4 sync stream";
         return result;
     }
-#endif
     // Matroska starts with the EBML header element (0x1A45DFA3); ISO base media
     // starts with a box whose type is at offset 4 ("ftyp" for a normal file).
     if (head[0] == 0x1A && head[1] == 0x45 && head[2] == 0xDF && head[3] == 0xA3) {

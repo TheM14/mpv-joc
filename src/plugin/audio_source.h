@@ -1,14 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include "joc_decode.h"
-#ifdef JOC_HAS_IMS
-#include "audio/decode/joc_ims.h"
-#endif
+#include "audio/decode/joc_ac4.h"
 
 namespace joc_mpv {
 
@@ -29,13 +28,8 @@ public:
 
     unsigned channels() const { return channels_; }
     std::uint64_t channel_mask() const { return mask_; }
-    bool is_ims() const {
-#ifdef JOC_HAS_IMS
-        return ims_ != nullptr;
-#else
-        return false;
-#endif
-    }
+    bool is_ac4() const { return ac4_ != nullptr; }
+    bool is_ajoc() const { return ac4_info_.ajoc; }
     unsigned bits_per_sample() const { return int24_ ? 24u : 32u; }
     unsigned bytes_per_frame() const { return channels_ * (bits_per_sample() / 8u); }
     std::uint64_t total_samples() const { return total_samples_; }
@@ -44,7 +38,7 @@ public:
 
     // Fills up to count bytes of the data chunk starting at data_byte_offset.
     std::size_t read(std::uint64_t data_byte_offset, std::uint8_t* out, std::size_t count,
-                     std::string* error);
+                     std::string* error, std::function<bool()> cancelled);
 
 private:
     bool open_dekophony(const std::string& path, const joc_decode::Settings& settings,
@@ -52,9 +46,8 @@ private:
     std::mutex mutex_;
     joc_decode::Engine engine_;
     joc_decode::PcmEngine pcm_;
-#ifdef JOC_HAS_IMS
-    joc_ims* ims_ = nullptr;
-#endif
+    joc_ac4* ac4_ = nullptr;
+    joc_ac4_info ac4_info_{};
     bool pcm_mode_ = false;
     bool open_ = false;
     bool int24_ = false;
