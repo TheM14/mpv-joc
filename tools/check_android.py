@@ -17,7 +17,7 @@ SDK = DEKO | {'libmpv_joc_eac3.so'}
 REQUIRED = SDK | {'lib' + lib + '.so' for lib in (
     'mpv', 'player', 'avcodec', 'avdevice', 'avfilter', 'avformat', 'avutil',
     'swresample', 'swscale', 'c++_shared')}
-ADAPTER_API = {'joc_ims_open', 'joc_ims_read', 'joc_ims_count', 'joc_ims_close', 'joc_map_speakers'}
+ADAPTER_API = {'joc_ac4_open', 'joc_ac4_read', 'joc_ac4_indexed', 'joc_ac4_close', 'joc_map_speakers'}
 
 
 def verify_adapter(readelf, path, *, imports):
@@ -28,7 +28,10 @@ def verify_adapter(readelf, path, *, imports):
         fields = line.split()
         if len(fields) >= 8 and fields[4] == 'GLOBAL' and (fields[6] == 'UND') == imports:
             names.add(fields[7])
-    missing = ADAPTER_API - names
+    required = ADAPTER_API
+    if not imports:
+        required = required | {'joc_ims_open', 'joc_ims_read', 'joc_ims_count', 'joc_ims_close'}
+    missing = required - names
     if missing:
         kind = 'imports' if imports else 'exports'
         raise ValueError(f'{path.name} missing adapter {kind}: {sorted(missing)}')
@@ -61,7 +64,7 @@ def validate(ndk, folder, core_only=False):
     verify_adapter(readelf, files['libmpv_joc_eac3.so'], imports=False)
     if not core_only:
         verify_adapter(readelf, files['libmpv.so'], imports=True)
-        print('Verified libmpv speaker map and AC-4 IMS linkage')
+        print('Verified libmpv speaker map and AC-4 adapter linkage')
     print(f'Validated {len(files)} arm64-v8a libraries in {folder}')
     return files
 
@@ -90,6 +93,8 @@ def main():
             info = json.loads((args.stage.parents[1] / 'build-info.json').read_text())
             if info.get('ac4ims', {}).get('commit') != LOCK['ac4ims']['commit']:
                 raise ValueError('Unexpected AC-4-IMS-Deko revision')
+            if info.get('ac4ajoc', {}).get('commit') != LOCK['ac4ajoc']['commit']:
+                raise ValueError('Unexpected A-JOC revision')
             args.stage.mkdir(parents=True)
             if args.source.is_file():
                 files = {args.source.name: args.source}

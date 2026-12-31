@@ -8,7 +8,7 @@ file(WRITE "${CMAKE_BINARY_DIR}/compiler.txt"
     "${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}, CMake ${CMAKE_VERSION}, ${CMAKE_GENERATOR}")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     deps.lock.json tools/deps.py fork/tools/apply_edits.py
-    fork/files/demux/demux_ims.c
+    fork/files/demux/demux_joc_ac4.c
     fork/files/audio/decode/ad_joc.c fork/files/audio/decode/ad_joc.h
     fork/files/audio/decode/joc_eac3.c fork/files/audio/decode/joc_eac3.h
     fork/files/audio/decode/joc_bed.h fork/files/audio/decode/joc_ims.h

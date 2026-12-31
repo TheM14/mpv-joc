@@ -7,8 +7,7 @@
  */
 
 /*
- * ad_joc.c — mpv audio decoder for E-AC-3 JOC, rendered by the
- * Dekophony core.
+ * ad_joc.c — mpv audio decoder for E-AC-3 JOC and local AC-4 A-JOC / IMS.
  *
  * Opt in with --ad=joc.  The demuxer hands us E-AC-3 access units; we decode
  * the bed with Dekophony and push each complete audio frame with its
@@ -57,13 +56,11 @@
 #include "common/common.h"
 
 #include "audio/decode/ad_joc.h"
+#include "audio/decode/joc_ac4.h"
 #include "audio/decode/joc_bed.h"
 #include "audio/decode/joc_eac3.h"
 #include "audio/decode/joc_layout.h"
 #include <dekophony_stream.h>
-#if HAVE_JOC_IMS
-#include <joc_ims.h>
-#endif
 
 #define OPT_BASE_STRUCT struct ad_joc_params
 
@@ -107,9 +104,8 @@ const struct m_sub_options ad_joc_conf = {
 
 struct priv {
     struct mp_decoder public;
-#if HAVE_JOC_IMS
-    struct joc_ims *ims;
-#endif
+    struct joc_ac4 *ac4;
+    struct joc_ac4_info ac4_info;
     struct joc_bed *bed;
     bool dialnorm;
     int joc_config;
@@ -663,49 +659,75 @@ static void process_pcm(struct mp_filter *f)
     mp_filter_internal_mark_progress(f);
 }
 
-#if HAVE_JOC_IMS
-/* lavf controls packet flow and supplies the first timestamp after each seek.
- * FileDecoder supplies the presentation samples, including edit-list trims,
- * delay compensation and the state preceding the requested position. */
-static void process_ims(struct mp_filter *f)
+static bool ac4_cancelled(void *ctx)
+{
+    struct mp_codec_params *codec = ctx;
+    return atomic_load(&codec->joc_ac4_abort);
+}
+
+/* mpv controls packet flow and supplies the first timestamp after each seek.
+ * The file decoder owns the index, presentation edits, delay and pre-roll.
+ * Keep it alive across ad_joc_reset(). */
+static void process_ac4(struct mp_filter *f)
 {
     struct priv *p = f->priv;
     if (!mp_pin_in_needs_data(f->ppins[1]))
         return;
     struct mp_frame in = mp_pin_out_read(f->ppins[0]);
-    if (in.type != MP_FRAME_PACKET) {
+    int frames = 2048;
+    if (in.type == MP_FRAME_PACKET) {
+        struct demux_packet *pkt = in.data;
+        if (!p->have_pts) {
+            double pts = pkt->pts != MP_NOPTS_VALUE ? pkt->pts : pkt->dts;
+            double end = (double)p->ac4_info.samples / 48000;
+            p->samples_out = llround(MPCLAMP(pts, 0.0, end) * 48000);
+            p->have_pts = true;
+            if (p->ac4_info.ajoc) {
+                bool complete;
+                int error;
+                uint64_t covered = joc_ac4_indexed(p->ac4, &complete, &error);
+                MP_VERBOSE(f, "AC-4 A-JOC: start sample %" PRIu64 ", indexed %" PRIu64
+                              " samples, complete=%d error=%d\n",
+                           p->samples_out, covered, complete, error);
+            } else {
+                MP_VERBOSE(f, "AC-4 IMS: start sample %" PRIu64 "\n", p->samples_out);
+            }
+        }
+        if (p->ac4_info.ajoc && pkt->duration > 0 && pkt->duration <= 2048.0 / 48000)
+            frames = MPMAX(1, (int)llround(pkt->duration * 48000));
+        mp_frame_unref(&in);
+        if (p->samples_out >= p->ac4_info.samples) {
+            mp_filter_internal_mark_progress(f);
+            return;
+        }
+    } else if (in.type == MP_FRAME_EOF && p->ac4_info.ajoc && p->have_pts &&
+               p->samples_out < p->ac4_info.samples) {
+        // The final container packet may be shortened by an edit.
+        mp_pin_out_unread(f->ppins[0], in);
+    } else {
         if (in.type)
             mp_pin_in_write(f->ppins[1], in);
         return;
     }
-    struct demux_packet *pkt = in.data;
-    if (!p->have_pts) {
-        double pts = pkt->pts != MP_NOPTS_VALUE ? pkt->pts : pkt->dts;
-        double end = (double)joc_ims_count(p->ims) / 48000;
-        p->samples_out = llround(MPCLAMP(pts, 0.0, end) * 48000);
-        p->have_pts = true;
-        MP_VERBOSE(f, "AC-4 IMS: start sample %" PRIu64 "\n", p->samples_out);
-    }
-    mp_frame_unref(&in);
-    if (p->samples_out >= joc_ims_count(p->ims)) {
-        mp_filter_internal_mark_progress(f);
-        return;
-    }
     struct mp_aframe *frame = mp_aframe_new_ref(p->fmt);
-    if (!frame || mp_aframe_pool_allocate(p->pool, frame, 2048) < 0)
+    if (!frame || mp_aframe_pool_allocate(p->pool, frame, frames) < 0)
         goto fail;
     uint8_t **data = mp_aframe_get_data_rw(frame);
     if (!data || !data[0])
         goto fail;
-    struct joc_ims_error err = {0};
+    struct joc_ac4_error err = {0};
     float *samples = (float *)data[0];
-    int count = joc_ims_read(p->ims, p->samples_out, samples, 2048, &err);
+    int count = joc_ac4_read(p->ac4, p->samples_out, samples, frames, ac4_cancelled, p->codec, &err);
+    if (count == JOC_AC4_CANCELLED) {
+        talloc_free(frame);
+        return; // A reset or teardown is already waiting for this worker.
+    }
     if (count <= 0) {
-        MP_ERR(f, "AC-4 IMS: %s\n", err.message);
+        MP_ERR(f, "AC-4: %s\n", err.message);
         goto fail;
     }
     if (p->int24) {
-        for (int i = 0; i < 2 * count; i++)
+        for (int i = 0; i < p->out_channels * count; i++)
             samples[i] = quantize_int24(samples[i]);
     }
     mp_aframe_set_size(frame, count);
@@ -717,18 +739,15 @@ fail:
     talloc_free(frame);
     mp_filter_internal_mark_failed(f);
 }
-#endif
 
 static void ad_joc_process(struct mp_filter *f)
 {
     struct priv *p = f->priv;
 
-#if HAVE_JOC_IMS
-    if (p->ims) {
-        process_ims(f);
+    if (p->ac4) {
+        process_ac4(f);
         return;
     }
-#endif
     if (p->path == PATH_NATIVE) {
         process_host(f, p);
         return;
@@ -869,9 +888,7 @@ static void ad_joc_reset(struct mp_filter *f)
 static void ad_joc_destroy(struct mp_filter *f)
 {
     struct priv *p = f->priv;
-#if HAVE_JOC_IMS
-    joc_ims_close(p->ims);
-#endif
+    joc_ac4_close(p->ac4);
     clear_probe_packets(p);
     talloc_free(p->fmt);
     if (p->eof_pending)
@@ -1030,9 +1047,9 @@ static struct mp_decoder *create(struct mp_filter *parent,
     if (!codec->codec)
         return NULL;
     const bool is_eac3 = strcmp(codec->codec, "eac3") == 0;
-    const bool is_ims = codec->joc_ims_path != NULL;
+    const bool is_ac4 = codec->joc_ac4_path != NULL;
     struct ad_joc_params *opts = mp_get_config_group(parent, parent->global, &ad_joc_conf);
-    if (!is_eac3 && !is_ims && !opts->pcm) {
+    if (!is_eac3 && !is_ac4 && !opts->pcm) {
         /* ad=joc may be selected for every audio track.  Without ad-joc-pcm the
          * component must not take PCM over: hand it straight to libavcodec. */
         extern const struct mp_decoder_fns ad_lavc;
@@ -1052,7 +1069,7 @@ static struct mp_decoder *create(struct mp_filter *parent,
 
     (void)decoder;
     struct priv *p = da->priv;
-    p->pcm = !is_eac3 && !is_ims;
+    p->pcm = !is_eac3 && !is_ac4;
     p->int24 = opts->int24;
     p->codec = codec;
     bool binaural = opts->binaural;
@@ -1062,32 +1079,54 @@ static struct mp_decoder *create(struct mp_filter *parent,
     enum hrtf_kind hrtf_kind = HRTF_UNKNOWN;
     if (binaural)
         hrtf_path = find_hrtf(da, opts);
-#if HAVE_JOC_IMS
-    if (is_ims) {
+    if (is_ac4) {
         if (binaural && opts->hrtf && opts->hrtf[0] && !hrtf_path) {
             talloc_free(da);
             return NULL;
         }
         if (binaural && !hrtf_path)
-            MP_WARN(da, "AC-4 IMS: no HRTF found, using stereo core\n");
-        struct joc_ims_error err = {0};
-        p->ims = joc_ims_open(codec->joc_ims_path, hrtf_path, opts->gain_db, opts->ims_bands, &err);
-        if (!p->ims) {
-            MP_ERR(da, "AC-4 IMS: %s\n", err.message);
+            MP_WARN(da, "AC-4: no HRTF found, using speaker output or IMS stereo\n");
+        struct joc_ac4_options ac4_opts = {
+            .profile = hrtf_path, .layout = layout,
+            .gain_db = opts->gain_db, .tail_seconds = 5.0,
+            .mode = opts->binaural_mode, .filterbank = opts->rosella_filterbank,
+            .ims_bands = opts->ims_bands, .dialnorm = opts->dialnorm, .playback = true,
+        };
+        struct joc_ac4_error err = {0};
+        atomic_store(&codec->joc_ac4_abort, false);
+        p->ac4 = joc_ac4_open(codec->joc_ac4_path, &ac4_opts, &p->ac4_info, &err);
+        if (!p->ac4) {
+            MP_ERR(da, "AC-4: %s\n", err.message);
             talloc_free(da);
             return NULL;
         }
-        struct mp_chmap stereo;
-        mp_chmap_from_channels(&stereo, 2);
-        init_output(da, &stereo);
+        struct mp_chmap channels;
         p->binaural = hrtf_path != NULL;
-        codec->codec_desc = "AC-4 IMS (AC-4-IMS-Deko)";
-        MP_INFO(da, "AC-4 IMS: %s, 48000 Hz, %s, %.2f dB, %d bands\n",
-                p->binaural ? "binaural" : "stereo", p->int24 ? "int24" : "float32",
-                opts->gain_db, opts->ims_bands);
+        if (p->ac4_info.ajoc && !p->binaural) {
+            const char *map = p->ac4_info.speakers.mpv;
+            if (!mp_chmap_from_str(&channels, bstr0(map)) || channels.num != p->ac4_info.channels) {
+                MP_ERR(da, "cannot map A-JOC layout '%s'\n", layout);
+                talloc_free(da);
+                return NULL;
+            }
+            MP_VERBOSE(da, "speaker map: %s\n", map);
+        } else {
+            mp_chmap_from_channels(&channels, 2);
+        }
+        init_output(da, &channels);
+        const char *format = p->int24 ? "int24" : "float32";
+        if (p->ac4_info.ajoc) {
+            codec->codec_desc = "AC-4 A-JOC (Dekophony)";
+            MP_INFO(da, "AC-4 A-JOC: %s, 48000 Hz, %s, %.2f dB, dialnorm %s\n",
+                    p->binaural ? "binaural" : layout, format, opts->gain_db,
+                    opts->dialnorm ? "on" : "off");
+        } else {
+            codec->codec_desc = "AC-4 IMS (AC-4-IMS-Deko)";
+            MP_INFO(da, "AC-4 IMS: %s, 48000 Hz, %s, %.2f dB, %d bands\n",
+                    p->binaural ? "binaural" : "stereo", format, opts->gain_db, opts->ims_bands);
+        }
         return &p->public;
     }
-#endif
     if (binaural) {
         hrtf_kind = hrtf_kind_of(hrtf_path);
         if (hrtf_kind == HRTF_UNKNOWN) {

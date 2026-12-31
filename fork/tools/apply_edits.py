@@ -18,9 +18,7 @@ deko_dir = get_option('dekophony-dir')
 joc_ims = false
 if deko_dir != ''
     joc_ims = import('fs').is_file(deko_dir / 'include' / 'joc_ims.h')
-    if joc_ims
-        sources += files('demux/demux_ims.c')
-    endif
+    sources += files('demux/demux_joc_ac4.c')
     joc_libs = []
     foreach lib : ['dekophony_core', 'mpv_joc_eac3']
         path = deko_dir / 'lib' / (host_machine.system() == 'windows' ? lib + '.lib' : 'lib' + lib + '.so')
@@ -51,15 +49,13 @@ WRAPPER_HELPER = """static bool decoder_name_listed(const char *list, const char
     return false;
 }
 
-#if HAVE_JOC_IMS
 bool ad_joc_requested(struct mpv_global *global)
 {
     struct dec_wrapper_opts *opts = mp_get_config_group(NULL, global, &dec_wrapper_conf);
     bool requested = opts && decoder_name_listed(opts->audio_decoders, "joc");
     talloc_free(opts);
     return requested;
-}
-#endif"""
+}"""
 
 WRAPPER_BLOCK = """#if HAVE_JOC
         /* E-AC-3 JOC through the Dekophony core: --ad=joc renders the
@@ -73,18 +69,15 @@ WRAPPER_BLOCK = """#if HAVE_JOC
             if (joc_opts)
                 talloc_free(joc_opts);
         }
-        bool joc_ims = false;
-#if HAVE_JOC_IMS
-        joc_ims = p->codec->joc_ims_path != NULL;
-#endif
+        bool joc_ac4 = p->codec->joc_ac4_path != NULL;
         if (driver == &ad_lavc && p->codec->codec &&
-            (strcmp(p->codec->codec, "eac3") == 0 || joc_ims || joc_pcm) &&
+            (strcmp(p->codec->codec, "eac3") == 0 || joc_ac4 || joc_pcm) &&
             decoder_name_listed(user_list, "joc"))
         {
             struct mp_decoder_list *joc_list =
                 talloc_zero(NULL, struct mp_decoder_list);
-            if (joc_ims)
-                mp_add_decoder(joc_list, "ac4", "joc", "AC-4 IMS (AC-4-IMS-Deko)");
+            if (joc_ac4)
+                mp_add_decoder(joc_list, "ac4", "joc", "AC-4 (mpv-joc)");
             else
                 ad_joc.add_decoders(joc_list);
             if (joc_list->num_entries) {
@@ -172,34 +165,69 @@ def main():
     # Preserve lavf's timing, metadata, artwork and track selection. Only the
     # local file decoder needs a second handle for exact pre-roll after seeks.
     add_after(tree, "demux/stheader.h", "struct mp_codec_params {",
-              "    const char *joc_ims_path;", "IMS input path")
+              "    const char *joc_ac4_path;\n    atomic_bool joc_ac4_abort;", "AC-4 input path")
     add_after(tree, "demux/demux_lavf.c", "        sh->codec->codec_tag = codec->codec_tag;",
-              """#if HAVE_JOC_IMS
+              """#if HAVE_JOC
         if (priv->stream && priv->stream->is_local_fs && priv->stream->is_regular &&
             sh->codec->codec && strcmp(sh->codec->codec, "ac4") == 0 &&
             matches_avinputformat_name(priv, "mov"))
-            sh->codec->joc_ims_path = talloc_strdup(sh->codec, priv->stream->path);
+            sh->codec->joc_ac4_path = talloc_strdup(sh->codec, priv->stream->path);
 #endif""", "local AC-4 stream")
     add_before(tree, "demux/demux.c", "extern const demuxer_desc_t demuxer_desc_lavf;",
-               "#if HAVE_JOC_IMS\nextern const demuxer_desc_t demuxer_desc_ims;\n#endif",
-               "IMS demuxer declaration")
+               "#if HAVE_JOC\nextern const demuxer_desc_t demuxer_desc_joc_ac4;\n#endif",
+               "AC-4 demuxer declaration")
     add_before(tree, "demux/demux.c", "    &demuxer_desc_lavf,",
-               "#if HAVE_JOC_IMS\n    &demuxer_desc_ims,\n#endif", "IMS demuxer registration")
+               "#if HAVE_JOC\n    &demuxer_desc_joc_ac4,\n#endif", "AC-4 demuxer registration")
 
     # mp_aframe_clip_timestamps truncates fractional samples. An exact
     # presentation boundary can land just below an integer after PTS arithmetic.
     add_before(tree, "player/audio.c", "        mp_aframe_clip_timestamps(af, startpts, endpts);",
-               """#if HAVE_JOC_IMS
-        if (startpts != MP_NOPTS_VALUE && ao_c->track && ao_c->track->stream &&
-            ao_c->track->stream->codec->joc_ims_path && mpctx->play_dir > 0 &&
+               """#if HAVE_JOC
+        if (ao_c->track && ao_c->track->stream &&
+            ao_c->track->stream->codec->joc_ac4_path && mpctx->play_dir > 0 &&
             mp_aframe_get_effective_rate(af) == 48000 && mp_aframe_get_pts(af) != MP_NOPTS_VALUE) {
+            double keep = (endpts - mp_aframe_get_pts(af)) * 48000;
+            if (endpts != MP_NOPTS_VALUE && keep > 0 && keep <= mp_aframe_get_size(af) &&
+                fabs(keep - round(keep)) < 0.0001) {
+                mp_aframe_set_size(af, (int)round(keep));
+                endpts = MP_NOPTS_VALUE;
+            }
             double skip = (startpts - mp_aframe_get_pts(af)) * 48000;
-            if (skip > 0 && skip < mp_aframe_get_size(af) && fabs(skip - round(skip)) < 0.0001) {
+            if (startpts != MP_NOPTS_VALUE && skip > 0 && skip <= mp_aframe_get_size(af) &&
+                fabs(skip - round(skip)) < 0.0001) {
                 mp_aframe_skip_samples(af, (int)round(skip));
                 startpts = MP_NOPTS_VALUE;
             }
         }
-#endif""", "IMS sample-aligned seek")
+#endif""", "AC-4 sample-aligned seek")
+
+    # Decoding and Rosella pre-roll can take longer than a player filter
+    # iteration. Use mpv's audio worker and its configured queue limits.
+    add_after(tree, "filters/f_decoder_wrapper.c", "        p->queue_opts = p->opts->adec_queue_opts;",
+              """#if HAVE_JOC
+        if (p->queue_opts && src->codec->joc_ac4_path &&
+            decoder_name_listed(p->opts->audio_decoders, "joc"))
+            p->queue_opts->use_queue = true;
+#endif""", "AC-4 decoder queue")
+
+    # Interrupt long seeks before the main thread waits on the decoder queue.
+    # The header stays valid across reset and until the decoder thread exits.
+    add_before(tree, "filters/f_decoder_wrapper.c", "        mp_async_queue_reset(p->queue);",
+               """#if HAVE_JOC
+        if (p->header->codec->joc_ac4_path)
+            atomic_store(&p->header->codec->joc_ac4_abort, true);
+#endif""", "cancel AC-4 seek")
+    add_after(tree, "filters/f_decoder_wrapper.c", "        mp_filter_reset(p->dec_root_filter);",
+              """#if HAVE_JOC
+        if (p->header->codec->joc_ac4_path)
+            atomic_store(&p->header->codec->joc_ac4_abort, false);
+#endif""", "resume AC-4 playback")
+    add_before(tree, "filters/f_decoder_wrapper.c", "        mp_assert(p->dec_dispatch);",
+               """#if HAVE_JOC
+        // Stop decoding before joining the worker.
+        if (p->header->codec->joc_ac4_path)
+            atomic_store(&p->header->codec->joc_ac4_abort, true);
+#endif""", "stop AC-4 playback")
 
     add_after(tree, "filters/f_decoder_wrapper.c", '#include "common/msg.h"',
               '#include "misc/bstr.h"', "bstr include")
@@ -246,7 +274,7 @@ def main():
     overlay = Path(__file__).resolve().parents[1] / "files"
     for rel in ("audio/decode/ad_joc.c", "audio/decode/ad_joc.h", "audio/decode/joc_eac3.c",
                 "audio/decode/joc_eac3.h", "audio/decode/joc_bed.h", "audio/decode/joc_layout.h",
-                "demux/demux_ims.c"):
+                "audio/decode/joc_ac4.h", "demux/demux_joc_ac4.c"):
         if (Path(root) / rel).exists():
             tree.read(rel)
         tree.put(rel, (overlay / rel).read_text(encoding="utf-8"))

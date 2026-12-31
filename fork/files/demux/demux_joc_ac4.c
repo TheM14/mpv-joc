@@ -1,9 +1,10 @@
 /* MIT License, Copyright (c) 2026 TheM14
- * Local IMS sync streams have no container timestamps. Index complete AC40
+ * Local AC-4 sync streams have no container timestamps. Index complete AC40
  * and AC41 packets so mpv can seek, cache and report the correct duration.
  * MP4/M4A/MOV stay with lavf. Enabled only with --ad=joc. */
 #include <math.h>
 #include <stdint.h>
+#include <libavutil/intreadwrite.h>
 
 #include "audio/decode/ad_joc.h"
 #include "common/common.h"
@@ -11,15 +12,34 @@
 #include "stheader.h"
 #include "stream/stream.h"
 
-struct ims_index {
+struct ac4_index {
     struct sh_stream *sh;
     int64_t *offsets;
     int count, next;
+    int samples;
 };
 
-static int packet_size(struct stream *s)
+/* Version 2 TOC: sequence counter, optional wait frames, fs_index and
+ * frame_rate_index. Indices 1 and 4 use the decoder's 25:24 output clock. */
+static int packet_samples(const uint8_t *payload)
 {
-    uint8_t h[7];
+    static const int lengths[] = {1920, 2000, 2048, 1536, 1600, 960, 960,
+                                  1024, 768, 768, 512, 384, 384, 2048};
+    uint32_t bits = AV_RB32(payload);
+    if (bits >> 30 != 2)
+        return 0;
+    bits <<= 12;
+    if (bits >> 31)
+        bits <<= (bits & 0x70000000) ? 6 : 4;
+    else
+        bits <<= 1;
+    unsigned rate = (bits >> 27) & 15;
+    return (bits >> 31) && rate < MP_ARRAY_SIZE(lengths) ? lengths[rate] : 0;
+}
+
+static int packet_size(struct stream *s, int *samples)
+{
+    uint8_t h[11];
     int got = stream_read_peek(s, h, sizeof(h));
     if (got < 4 || h[0] != 0xac || (h[1] & 0xfe) != 0x40)
         return 0;
@@ -30,20 +50,30 @@ static int packet_size(struct stream *s)
             return 0;
         size = (h[4] << 16) | (h[5] << 8) | h[6];
     }
-    return size ? size + (extended ? 7 : 4) + 2 * (h[1] & 1) : 0;
+    int header = extended ? 7 : 4;
+    if (samples) {
+        if (size < 4 || got < header + 4)
+            return 0;
+        *samples = packet_samples(h + header);
+        if (!*samples)
+            return 0;
+    }
+    return size ? size + header + 2 * (h[1] & 1) : 0;
 }
 
-static int ims_open(struct demuxer *d, enum demux_check check)
+static int ac4_open(struct demuxer *d, enum demux_check check)
 {
     struct stream *s = d->stream;
+    int samples;
     if (!s->is_local_fs || !s->is_regular || !s->seekable || !s->path ||
-        !packet_size(s) || !ad_joc_requested(d->global))
+        !packet_size(s, &samples) || !ad_joc_requested(d->global))
         return -1;
 
-    struct ims_index *idx = talloc_zero(d, struct ims_index);
+    struct ac4_index *idx = talloc_zero(d, struct ac4_index);
+    idx->samples = samples;
     int64_t end = stream_get_size(s);
     for (int64_t pos = 0; pos < end;) {
-        int length = packet_size(s);
+        int length = packet_size(s, NULL);
         if (!length || length > end - pos || idx->count >= (1 << 26))
             return -1;
         MP_TARRAY_APPEND(idx, idx->offsets, idx->count, pos);
@@ -55,11 +85,11 @@ static int ims_open(struct demuxer *d, enum demux_check check)
         return -1;
     MP_TARRAY_APPEND(idx, idx->offsets, idx->count, end);
     d->priv = idx;
-    d->duration = (idx->count - 1) * 2048.0 / 48000;
+    d->duration = (idx->count - 1) * (double)samples / 48000;
     idx->sh = demux_alloc_sh_stream(STREAM_AUDIO);
     struct mp_codec_params *c = idx->sh->codec;
     c->codec = "ac4";
-    c->joc_ims_path = talloc_strdup(c, s->path);
+    c->joc_ac4_path = talloc_strdup(c, s->path);
     c->samplerate = 48000;
     c->native_tb_num = 1;
     c->native_tb_den = 48000;
@@ -69,9 +99,9 @@ static int ims_open(struct demuxer *d, enum demux_check check)
     return 0;
 }
 
-static bool ims_read(struct demuxer *d, struct demux_packet **out)
+static bool ac4_read(struct demuxer *d, struct demux_packet **out)
 {
-    struct ims_index *idx = d->priv;
+    struct ac4_index *idx = d->priv;
     int n = idx->next;
     if (n >= idx->count - 1)
         return false;
@@ -82,8 +112,8 @@ static bool ims_read(struct demuxer *d, struct demux_packet **out)
         return false;
     }
     pkt->pos = idx->offsets[n];
-    pkt->pts = pkt->dts = n * 2048.0 / 48000;
-    pkt->duration = 2048.0 / 48000;
+    pkt->pts = pkt->dts = n * (double)idx->samples / 48000;
+    pkt->duration = idx->samples / 48000.0;
     pkt->keyframe = true;
     pkt->stream = idx->sh->index;
     *out = pkt;
@@ -91,22 +121,22 @@ static bool ims_read(struct demuxer *d, struct demux_packet **out)
     return true;
 }
 
-static void ims_seek(struct demuxer *d, double pts, int flags)
+static void ac4_seek(struct demuxer *d, double pts, int flags)
 {
-    struct ims_index *idx = d->priv;
+    struct ac4_index *idx = d->priv;
     if (flags & SEEK_FACTOR)
         pts *= d->duration;
-    double target = MPCLAMP(pts, 0.0, d->duration) * 48000 / 2048;
+    double target = MPCLAMP(pts, 0.0, d->duration) * 48000 / idx->samples;
     int frame = (flags & SEEK_FORWARD) ? ceil(target) : floor(target);
     idx->next = MPMIN(frame, idx->count - 1);
     if (!stream_seek(d->stream, idx->offsets[idx->next]))
         idx->next = idx->count - 1;
 }
 
-const demuxer_desc_t demuxer_desc_ims = {
+const demuxer_desc_t demuxer_desc_joc_ac4 = {
     .name = "ac4-ims",
-    .desc = "AC-4 IMS sync stream",
-    .open = ims_open,
-    .read_packet = ims_read,
-    .seek = ims_seek,
+    .desc = "AC-4 A-JOC / IMS sync stream",
+    .open = ac4_open,
+    .read_packet = ac4_read,
+    .seek = ac4_seek,
 };
