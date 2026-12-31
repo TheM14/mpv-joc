@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [Get started](#installation-and-first-playback) · [Verify JOC](#verify-joc-playback-and-select-a-track) · [Settings](#settings) · [Channels](#speaker-layouts-and-channel-order) · [Troubleshooting](#troubleshooting) · [Build](#build-from-source) · [Changelog](CHANGELOG.en.md)
 
-**mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)**, **AC-4 A-JOC** and **AC-4 IMS (Immersive Stereo)** in mpv. All three support binaural rendering. E-AC-3 JOC and A-JOC also support speaker layouts up to 9.1.6.
+**mpv-joc** plays **E-AC-3 JOC**, **AC-4 A-JOC** and **AC-4 IMS (Immersive Stereo)** in mpv. All three support binaural rendering. E-AC-3 JOC and A-JOC also support speaker layouts up to 9.1.6.
 
 [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
 

@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [快速开始](#安装与首次播放) · [验证与选轨](#确认-joc-生效与选择音轨) · [设置](#设置) · [声道顺序](#扬声器布局与声道顺序) · [常见问题](#常见问题) · [构建](#从源码构建) · [更新日志](CHANGELOG.md)
 
-**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）**、**AC-4 A-JOC** 和 **AC-4 IMS（Immersive Stereo）**。三种格式均支持双耳渲染。E-AC-3 JOC 和 A-JOC 支持最高 9.1.6 声道的扬声器输出。
+**mpv-joc** 让 mpv 播放 **E-AC-3 JOC**、**AC-4 A-JOC** 和 **AC-4 IMS（Immersive Stereo）**。三种格式均支持双耳渲染。E-AC-3 JOC 和 A-JOC 支持最高 9.1.6 声道的扬声器输出。
 
 [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
 
