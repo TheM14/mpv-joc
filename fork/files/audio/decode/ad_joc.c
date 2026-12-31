@@ -667,6 +667,106 @@ static bool ac4_cancelled(void *ctx)
     return atomic_load(&codec->joc_ac4_abort);
 }
 
+// A file read always produces a frame. A network decoder may need more
+// packets, or hold several output frames from a single Rosella block.
+static bool emit_ac4(struct mp_filter *f, int frames)
+{
+    struct priv *p = f->priv;
+    struct mp_aframe *frame = mp_aframe_new_ref(p->fmt);
+    if (!frame || mp_aframe_pool_allocate(p->pool, frame, frames) < 0)
+        goto fail;
+    uint8_t **data = mp_aframe_get_data_rw(frame);
+    if (!data || !data[0])
+        goto fail;
+    struct joc_ac4_error err = {0};
+    float *samples = (float *)data[0];
+    int count = joc_ac4_read(p->ac4, p->samples_out, samples, frames, ac4_cancelled, p->codec, &err);
+    if (count == JOC_AC4_CANCELLED) {
+        talloc_free(frame);
+        return true; // A reset or teardown is already waiting for this worker.
+    }
+    if (!count && p->codec->joc_ac4_packets) {
+        talloc_free(frame);
+        return false;
+    }
+    if (count <= 0) {
+        MP_ERR(f, "AC-4: %s\n", err.message);
+        goto fail;
+    }
+    if (p->int24) {
+        for (int i = 0; i < p->out_channels * count; i++)
+            samples[i] = quantize_int24(samples[i]);
+    }
+    double pts = (double)p->samples_out / 48000;
+    if (p->codec->joc_ac4_packets)
+        pts += p->next_pts;
+    p->samples_out += count;
+    mp_aframe_set_size(frame, count);
+    mp_aframe_set_pts(frame, pts);
+    if (p->codec->joc_ac4_packets) {
+        // lavf exposes MP4 edits as negative pre-roll and a presentation
+        // duration. Decode the pre-roll but keep it off the output timeline.
+        double end = p->codec->duration;
+        if (end > 0 && end - pts < count / 48000.0)
+            mp_aframe_set_size(frame, llround(MPMAX(0.0, end - pts) * 48000));
+        if (pts < 0)
+            mp_aframe_skip_samples(frame, llround(MPMIN(-pts * 48000, mp_aframe_get_size(frame))));
+        if (!mp_aframe_get_size(frame)) {
+            talloc_free(frame);
+            mp_filter_internal_mark_progress(f);
+            return true;
+        }
+    }
+    mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_AUDIO, frame));
+    return true;
+fail:
+    talloc_free(frame);
+    mp_filter_internal_mark_failed(f);
+    return true;
+}
+
+static void process_ac4_packets(struct mp_filter *f)
+{
+    struct priv *p = f->priv;
+    if (p->have_pts && emit_ac4(f, 2048))
+        return;
+    if (p->eof_pending) {
+        mp_pin_in_write(f->ppins[1], p->eof_frame);
+        p->eof_frame = MP_NO_FRAME;
+        p->eof_pending = false;
+        return;
+    }
+
+    struct mp_frame in = mp_pin_out_read(f->ppins[0]);
+    struct joc_ac4_error err = {0};
+    bool ok;
+    if (in.type == MP_FRAME_PACKET) {
+        struct demux_packet *pkt = in.data;
+        if (!p->have_pts) {
+            double pts = pkt->pts != MP_NOPTS_VALUE ? pkt->pts : pkt->dts;
+            p->next_pts = pts != MP_NOPTS_VALUE && isfinite(pts) ? pts : 0;
+            MP_VERBOSE(f, "AC-4 A-JOC: packet input at %.6f s\n", p->next_pts);
+        }
+        ok = pkt->len > 0 && joc_ac4_feed(p->ac4, pkt->buffer, pkt->len, !p->have_pts, &err);
+        p->have_pts = true;
+        mp_frame_unref(&in);
+    } else if (in.type == MP_FRAME_EOF && p->have_pts) {
+        p->eof_frame = in;
+        p->eof_pending = true;
+        ok = joc_ac4_feed(p->ac4, NULL, 0, false, &err);
+    } else {
+        if (in.type)
+            mp_pin_in_write(f->ppins[1], in);
+        return;
+    }
+    if (!ok) {
+        MP_ERR(f, "AC-4 A-JOC packet: %s\n", err.message);
+        mp_filter_internal_mark_failed(f);
+        return;
+    }
+    mp_filter_internal_mark_progress(f);
+}
+
 /* mpv controls packet flow and supplies the first timestamp after each seek.
  * The file decoder owns the index, presentation edits, delay and pre-roll.
  * Keep it alive across ad_joc_reset(). */
@@ -675,6 +775,10 @@ static void process_ac4(struct mp_filter *f)
     struct priv *p = f->priv;
     if (!mp_pin_in_needs_data(f->ppins[1]))
         return;
+    if (p->codec->joc_ac4_packets) {
+        process_ac4_packets(f);
+        return;
+    }
     struct mp_frame in = mp_pin_out_read(f->ppins[0]);
     int frames = 2048;
     if (in.type == MP_FRAME_PACKET) {
@@ -711,35 +815,7 @@ static void process_ac4(struct mp_filter *f)
             mp_pin_in_write(f->ppins[1], in);
         return;
     }
-    struct mp_aframe *frame = mp_aframe_new_ref(p->fmt);
-    if (!frame || mp_aframe_pool_allocate(p->pool, frame, frames) < 0)
-        goto fail;
-    uint8_t **data = mp_aframe_get_data_rw(frame);
-    if (!data || !data[0])
-        goto fail;
-    struct joc_ac4_error err = {0};
-    float *samples = (float *)data[0];
-    int count = joc_ac4_read(p->ac4, p->samples_out, samples, frames, ac4_cancelled, p->codec, &err);
-    if (count == JOC_AC4_CANCELLED) {
-        talloc_free(frame);
-        return; // A reset or teardown is already waiting for this worker.
-    }
-    if (count <= 0) {
-        MP_ERR(f, "AC-4: %s\n", err.message);
-        goto fail;
-    }
-    if (p->int24) {
-        for (int i = 0; i < p->out_channels * count; i++)
-            samples[i] = quantize_int24(samples[i]);
-    }
-    mp_aframe_set_size(frame, count);
-    mp_aframe_set_pts(frame, (double)p->samples_out / 48000);
-    p->samples_out += count;
-    mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_AUDIO, frame));
-    return;
-fail:
-    talloc_free(frame);
-    mp_filter_internal_mark_failed(f);
+    emit_ac4(f, frames);
 }
 
 static void ad_joc_process(struct mp_filter *f)
@@ -1049,7 +1125,7 @@ static struct mp_decoder *create(struct mp_filter *parent,
     if (!codec->codec)
         return NULL;
     const bool is_eac3 = strcmp(codec->codec, "eac3") == 0;
-    const bool is_ac4 = codec->joc_ac4_path != NULL;
+    const bool is_ac4 = codec->joc_ac4_path || codec->joc_ac4_packets;
     struct ad_joc_params *opts = mp_get_config_group(parent, parent->global, &ad_joc_conf);
     if (!is_eac3 && !is_ac4 && !opts->pcm) {
         /* ad=joc may be selected for every audio track.  Without ad-joc-pcm the
@@ -1092,7 +1168,8 @@ static struct mp_decoder *create(struct mp_filter *parent,
             .profile = hrtf_path, .layout = layout,
             .gain_db = opts->gain_db, .tail_seconds = 5.0,
             .mode = opts->binaural_mode, .filterbank = opts->rosella_filterbank,
-            .ims_bands = opts->ims_bands, .dialnorm = opts->dialnorm, .playback = true,
+            .ims_bands = opts->ims_bands, .dialnorm = opts->dialnorm,
+            .playback = !codec->joc_ac4_packets,
             .force_ajoc_mode = opts->force_ajoc_mode,
         };
         struct joc_ac4_error err = {0};

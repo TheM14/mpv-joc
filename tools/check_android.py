@@ -17,7 +17,8 @@ SDK = DEKO | {'libmpv_joc_eac3.so'}
 REQUIRED = SDK | {'lib' + lib + '.so' for lib in (
     'mpv', 'player', 'avcodec', 'avdevice', 'avfilter', 'avformat', 'avutil',
     'swresample', 'swscale', 'c++_shared')}
-ADAPTER_API = {'joc_ac4_open', 'joc_ac4_read', 'joc_ac4_indexed', 'joc_ac4_close', 'joc_map_speakers'}
+ADAPTER_API = {'joc_ac4_open', 'joc_ac4_feed', 'joc_ac4_read', 'joc_ac4_indexed',
+               'joc_ac4_close', 'joc_map_speakers'}
 
 
 def verify_adapter(readelf, path, *, imports):

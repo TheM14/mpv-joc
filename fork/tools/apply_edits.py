@@ -69,7 +69,7 @@ WRAPPER_BLOCK = """#if HAVE_JOC
             if (joc_opts)
                 talloc_free(joc_opts);
         }
-        bool joc_ac4 = p->codec->joc_ac4_path != NULL;
+        bool joc_ac4 = p->codec->joc_ac4_path || p->codec->joc_ac4_packets;
         if (driver == &ad_lavc && p->codec->codec &&
             (strcmp(p->codec->codec, "eac3") == 0 || joc_ac4 || joc_pcm) &&
             decoder_name_listed(user_list, "joc"))
@@ -180,14 +180,28 @@ def main():
     # Preserve lavf's timing, metadata, artwork and track selection. Only the
     # local file decoder needs a second handle for exact pre-roll after seeks.
     add_after(tree, "demux/stheader.h", "struct mp_codec_params {",
-              "    const char *joc_ac4_path;\n    atomic_bool joc_ac4_abort;", "AC-4 input path")
+              "    const char *joc_ac4_path;\n    bool joc_ac4_packets;\n    atomic_bool joc_ac4_abort;",
+              "AC-4 input source")
+    add_after(tree, "demux/demux_lavf.c", '#include "stheader.h"',
+              '#if HAVE_JOC\n#include "audio/decode/ad_joc.h"\n#endif', "AC-4 decoder selection")
     add_after(tree, "demux/demux_lavf.c", "        sh->codec->codec_tag = codec->codec_tag;",
               """#if HAVE_JOC
-        if (priv->stream && priv->stream->is_local_fs && priv->stream->is_regular &&
-            sh->codec->codec && strcmp(sh->codec->codec, "ac4") == 0 &&
-            matches_avinputformat_name(priv, "mov"))
-            sh->codec->joc_ac4_path = talloc_strdup(sh->codec, priv->stream->path);
-#endif""", "local AC-4 stream")
+        if (priv->stream && sh->codec->codec && strcmp(sh->codec->codec, "ac4") == 0 &&
+            matches_avinputformat_name(priv, "mov")) {
+            struct stream *s = priv->stream;
+            if (s->is_local_fs && s->is_regular) {
+                sh->codec->joc_ac4_path = talloc_strdup(sh->codec, s->path);
+            } else if (s->url && (av_stristart(s->url, "http://", NULL) ||
+                                  av_stristart(s->url, "https://", NULL)) &&
+                       ad_joc_requested(demuxer->global)) {
+                // Read the existing HTTP stream through lavf, including its
+                // authentication and cache. Warm up A-JOC and Rosella on seek.
+                sh->codec->joc_ac4_packets = true;
+                sh->seek_preroll = MPMAX(sh->seek_preroll, 2.0);
+                priv->seek_delay = MPMAX(priv->seek_delay, sh->seek_preroll);
+            }
+        }
+#endif""", "AC-4 file and packet inputs")
     add_before(tree, "demux/demux.c", "extern const demuxer_desc_t demuxer_desc_lavf;",
                "#if HAVE_JOC\nextern const demuxer_desc_t demuxer_desc_joc_ac4;\n#endif",
                "AC-4 demuxer declaration")
@@ -199,7 +213,8 @@ def main():
     add_before(tree, "player/audio.c", "        mp_aframe_clip_timestamps(af, startpts, endpts);",
                """#if HAVE_JOC
         if (ao_c->track && ao_c->track->stream &&
-            ao_c->track->stream->codec->joc_ac4_path && mpctx->play_dir > 0 &&
+            (ao_c->track->stream->codec->joc_ac4_path ||
+             ao_c->track->stream->codec->joc_ac4_packets) && mpctx->play_dir > 0 &&
             mp_aframe_get_effective_rate(af) == 48000 && mp_aframe_get_pts(af) != MP_NOPTS_VALUE) {
             double keep = (endpts - mp_aframe_get_pts(af)) * 48000;
             if (endpts != MP_NOPTS_VALUE && keep > 0 && keep <= mp_aframe_get_size(af) &&
@@ -220,7 +235,7 @@ def main():
     # iteration. Use mpv's audio worker and its configured queue limits.
     add_after(tree, "filters/f_decoder_wrapper.c", "        p->queue_opts = p->opts->adec_queue_opts;",
               """#if HAVE_JOC
-        if (p->queue_opts && src->codec->joc_ac4_path &&
+        if (p->queue_opts && (src->codec->joc_ac4_path || src->codec->joc_ac4_packets) &&
             decoder_name_listed(p->opts->audio_decoders, "joc"))
             p->queue_opts->use_queue = true;
 #endif""", "AC-4 decoder queue")

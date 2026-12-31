@@ -39,16 +39,16 @@ class ObjectSession {
     bool force_mode_ = false;
     bool drained_ = false;
     bool index_pending_;
+    bool packets_ = false;
+    bool finished_ = false;
+    ac4::Options decode_options_;
     int index_error_ = 0;
 
     uint64_t end() const { return start_ + block_.size() / channels_; }
 
-    void render() {
-        if (drained_) throw std::runtime_error("short A-JOC presentation");
+    void render_frame(bool eof) {
         start_ = end();
         block_.clear();
-        bool eof = false;
-        check(decoder_.read(frame_, eof));
         if (eof) {
             drained_ = true;
             // Rosella can hold programme audio at EOF. Discard any extra room tail in read().
@@ -69,20 +69,74 @@ class ObjectSession {
         if (block_.size() % channels_) throw std::runtime_error("invalid A-JOC output block");
     }
 
+    void render() {
+        if (drained_) throw std::runtime_error("short A-JOC presentation");
+        bool eof = false;
+        check(decoder_.read(frame_, eof));
+        render_frame(eof);
+    }
+
+    int pull(float *out, int frames) {
+        // Rosella buffers multiple input frames, then returns a large block.
+        // Consume that block completely before asking mpv for another packet.
+        while (next_ == end()) {
+            if (decoder_.ready()) {
+                check(decoder_.pull(frame_));
+                render_frame(false);
+            } else if (finished_ && !drained_) {
+                render_frame(true);
+                // Only buffered programme samples belong to the track.
+                const auto samples = decoder_.stats().samples;
+                if (end() < samples || start_ > samples)
+                    throw std::runtime_error("invalid A-JOC stream length");
+                block_.resize((samples - start_) * channels_);
+            } else {
+                return 0;
+            }
+        }
+        const auto n = std::min<uint64_t>(frames, end() - next_);
+        const double *src = block_.data() + (next_ - start_) * channels_;
+        std::transform(src, src + n * channels_, out, [](double x) { return static_cast<float>(x); });
+        next_ += n;
+        return static_cast<int>(n);
+    }
+
 public:
     explicit ObjectSession(const joc_ac4_options &opts)
         : gain_(std::pow(10.0, opts.gain_db / 20.0)), index_pending_(opts.playback) {}
 
     Status open(const char *path, bool dialnorm) {
+        decode_options_.target_level = dialnorm ? -31 : 0;
+        packets_ = !path;
+        if (packets_) return decoder_.open_stream(decode_options_);
         ac4::DecodeRequest request;
         request.path = path;
-        request.options.target_level = dialnorm ? -31 : 0;
+        request.options = decode_options_;
         return decoder_.open(request);
     }
 
+    void feed(const uint8_t *data, size_t size, bool restart) {
+        if (!packets_) throw std::runtime_error("expected A-JOC packet input");
+        if (restart && (decoder_.stats().coded_frames || finished_)) {
+            check(decoder_.open_stream(decode_options_));
+            check(phones_ ? phones_->reset() : speakers_.reset());
+            block_.clear();
+            next_ = start_ = 0;
+            finished_ = drained_ = false;
+        }
+        if (data) {
+            check(decoder_.push_packet({data, size}));
+        } else {
+            check(decoder_.finish());
+            finished_ = true;
+        }
+    }
+
     void configure(const joc_ac4_options &opts, joc_ac4_info &info) {
-        length_ = decoder_.sample_count();
-        if (!length_) throw std::runtime_error("A-JOC presentation length unavailable");
+        if (!packets_) {
+            length_ = decoder_.sample_count();
+            if (!length_) throw std::runtime_error("A-JOC presentation length unavailable");
+        }
 
         if (opts.profile && *opts.profile) {
             rosella::Options options;
@@ -118,7 +172,9 @@ public:
     }
 
     int read(uint64_t offset, float *out, int frames, joc_ac4_cancel cancel, void *context) {
-        if (offset >= length_ || frames <= 0) return 0;
+        if (frames <= 0) return 0;
+        if (packets_) return pull(out, frames);
+        if (offset >= length_) return 0;
         auto cancelled = [&] { return cancel && cancel(context); };
         if (cancelled()) return JOC_AC4_CANCELLED;
 
@@ -200,8 +256,8 @@ joc_ac4 *joc_ac4_open(const char *path, const joc_ac4_options *options,
     try {
         auto session = std::make_unique<joc_ac4>();
         *info = {};
-        // A-JOC validates its first packet on open. Trying IMS first would
-        // scan every sync header and load a second HRTF on large object files.
+        // Only files can be probed for IMS. A-JOC packet mode is validated
+        // when the demuxer supplies the first frame.
         session->objects = std::make_unique<ObjectSession>(*options);
         const auto status = session->objects->open(path, options->dialnorm);
         if (status.ok()) {
@@ -209,6 +265,7 @@ joc_ac4 *joc_ac4_open(const char *path, const joc_ac4_options *options,
             return session.release();
         }
 #ifdef JOC_HAS_IMS
+        if (!path) check(status);
         session->objects.reset();
         joc_ims_error ims_error{};
         session->ims.reset(joc_ims_open(path, options->profile, options->gain_db,
@@ -232,6 +289,20 @@ joc_ac4 *joc_ac4_open(const char *path, const joc_ac4_options *options,
 }
 
 void joc_ac4_close(joc_ac4 *session) { delete session; }
+
+bool joc_ac4_feed(joc_ac4 *session, const uint8_t *data, size_t size,
+                  bool restart, joc_ac4_error *error) {
+    try {
+        if (!session->objects) throw std::runtime_error("expected A-JOC session");
+        session->objects->feed(data, size, restart);
+        return true;
+    } catch (const std::exception &e) {
+        report(error, e.what());
+    } catch (...) {
+        report(error, "AC-4 packet decode failed");
+    }
+    return false;
+}
 
 uint64_t joc_ac4_indexed(const joc_ac4 *session, bool *complete, int *error) {
     if (complete) *complete = false;

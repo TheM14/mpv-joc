@@ -30,12 +30,19 @@ struct joc_ac4_info {
     struct joc_speaker_map speakers; /* populated for speaker rendering */
 };
 
+/* A null path selects A-JOC packet input. mpv owns the network stream. */
 JOC_BED_API struct joc_ac4 *joc_ac4_open(const char *path, const struct joc_ac4_options *options,
                                          struct joc_ac4_info *info, struct joc_ac4_error *error);
 JOC_BED_API void joc_ac4_close(struct joc_ac4 *session);
 
-/* Absolute presentation offset. Returns interleaved frames, 0 at EOF, or a
- * negative status. On cancellation discard the buffer and retry at any offset. */
+/* Feed one raw_ac4_frame, or NULL at EOF. Set restart on the first packet
+ * after open or seek. Drain available PCM before supplying another packet. */
+JOC_BED_API bool joc_ac4_feed(struct joc_ac4 *session, const uint8_t *data, size_t size,
+                             bool restart, struct joc_ac4_error *error);
+
+/* Files use absolute presentation offsets. Packet input reads sequentially
+ * from zero after each restart. Zero frames means more input is needed or
+ * EOF was drained. A negative result indicates cancellation or failure. */
 enum { JOC_AC4_ERROR = -1, JOC_AC4_CANCELLED = -2 };
 typedef bool (*joc_ac4_cancel)(void *context);
 JOC_BED_API int joc_ac4_read(struct joc_ac4 *session, uint64_t offset, float *out, int frames,
