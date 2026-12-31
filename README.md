@@ -4,7 +4,7 @@
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 和 **AC-4 IMS（Immersive Stereo）** 音轨。两者均支持双耳渲染，JOC 还支持最高 9.1.6 声道的扬声器输出。
 
-[Dekophony 2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
+[Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
 
 [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) 支持本地 `.ac4` 裸流和含单条未加密 IMS 音轨的 M4A、MP4、MOV 文件。IMS 输出 48 kHz 双声道，沿用现有耳机模型、增益和 24 位量化设置。扬声器模式播放立体声，扬声器布局和 Dialnorm 对 IMS 无效。
 
@@ -223,7 +223,15 @@ ad-joc-binaural=yes
 
 第一条生成 `build/windows/artifacts/cplugin/`。第二条同时构建插件和原生播放器，将播放器放在 `build/windows/artifacts/player/`，并比较普通 E-AC-3 回退后的 PCM。两个脚本都接受 `-Python` 指定解释器。
 
-[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.2.0/include/dekophony_stream.h)。
+[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.3.0/include/dekophony_stream.h)。
+
+如需验证 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) 与当前 Dekophony 版本的兼容性，可在独立目录运行上游测试。默认构建跳过 A-JOC 模块，播放器的 AC-4 支持仍限于 IMS。
+
+```powershell
+cmake -S . -B build/ajoc -G "Visual Studio 17 2022" -A x64 -DJOC_BUILD_AJOC_TESTS=ON
+cmake --build build/ajoc --config Release --parallel 4
+ctest --test-dir build/ajoc -C Release --output-on-failure
+```
 
 ## 许可
 

@@ -4,7 +4,7 @@
 
 **mpv-joc** plays **E-AC-3 JOC (Dolby Atmos)** and **AC-4 IMS (Immersive Stereo)** in mpv. Both support binaural rendering. JOC also supports speaker layouts up to 9.1.6.
 
-[Dekophony 2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
+[Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
 
 [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) plays local `.ac4` streams and M4A, MP4 or MOV files with a single unencrypted IMS track. IMS outputs two channels at 48 kHz and uses the existing headphone profile, gain and 24-bit quantization settings. Speaker mode plays the stereo core. Speaker layouts and Dialnorm have no effect on IMS.
 
@@ -223,7 +223,15 @@ On Windows x64, install Git, Visual Studio 2022 with Desktop development with C+
 
 The first command produces `build/windows/artifacts/cplugin/`. The second builds both integrations, stages the player in `build/windows/artifacts/player/` and compares PCM after regular E-AC-3 fallback. Both scripts accept `-Python` to select the interpreter.
 
-The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.2.0/include/dekophony_stream.h).
+The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.3.0/include/dekophony_stream.h).
+
+To test [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) against the pinned Dekophony version, run the upstream tests in a separate build directory. Default builds skip A-JOC. AC-4 playback is limited to IMS.
+
+```powershell
+cmake -S . -B build/ajoc -G "Visual Studio 17 2022" -A x64 -DJOC_BUILD_AJOC_TESTS=ON
+cmake --build build/ajoc --config Release --parallel 4
+ctest --test-dir build/ajoc -C Release --output-on-failure
+```
 
 ## Licensing
 

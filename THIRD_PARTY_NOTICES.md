@@ -8,11 +8,19 @@ The mpv-joc host integrations, build scripts and documentation use the [MIT lice
 
 ## Dekophony
 
-[Dekophony v2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.2.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.2.0/THIRD_PARTY_NOTICES.md)
+[Dekophony v2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) · [MIT](https://github.com/TheM14/Dekophony/blob/v2.3.0/LICENSE) · Copyright (c) 2026 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony/blob/v2.3.0/THIRD_PARTY_NOTICES.md)
 
 Windows 插件、原生播放器和 Android 构建均包含 Dekophony 核心及六个组件的共享库。插件和原生版的 `mpv_joc_eac3` 适配库分别静态链接同一版本的 `eac3_decoder`。相关标准和表格来源见上游声明。
 
 The Windows plugin, native player and Android builds include the Dekophony core and six component libraries. The plugin and the native player’s `mpv_joc_eac3` adapter each link the matching `eac3_decoder` static library. The upstream notices cover the standards and tables used by the decoder and renderers.
+
+## Dekophony AC-4 Decoder
+
+[Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) · [MIT](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.2/LICENSE) · Copyright (c) 2027 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.2/THIRD_PARTY_NOTICES.md)
+
+A-JOC 解码器仅用于可选的兼容性测试，插件和播放器均不包含该模块。
+
+The optional compatibility tests build the A-JOC decoder. The plugin and player packages omit it.
 
 ## AC-4-IMS-Deko
 
