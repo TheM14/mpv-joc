@@ -2,11 +2,14 @@
 
 [English](README.en.md) · [快速开始](#安装与首次播放) · [验证与选轨](#确认-joc-生效与选择音轨) · [设置](#设置) · [声道顺序](#扬声器布局与声道顺序) · [常见问题](#常见问题) · [构建](#从源码构建) · [更新日志](CHANGELOG.md)
 
-**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）** 和 **AC-4 IMS（Immersive Stereo）** 音轨。两者均支持双耳渲染，JOC 还支持最高 9.1.6 声道的扬声器输出。
+**mpv-joc** 让 mpv 播放 **E-AC-3 JOC（Dolby Atmos）**、**AC-4 A-JOC** 和 **AC-4 IMS（Immersive Stereo）**。三种格式均支持双耳渲染。E-AC-3 JOC 和 A-JOC 支持最高 9.1.6 声道的扬声器输出。
 
 [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
 
-[AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) 支持本地 `.ac4` 裸流和含单条未加密 IMS 音轨的 M4A、MP4、MOV 文件。IMS 输出 48 kHz 双声道，沿用现有耳机模型、增益和 24 位量化设置。扬声器模式播放立体声，扬声器布局和 Dialnorm 对 IMS 无效。
+AC-4 支持本地 `.ac4` 裸流和含单条未加密 AC-4 音轨的 M4A、MP4、MOV 文件。
+
+- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。开始播放后，解码器在后台建立索引。可随时跳转，首次跳到索引尚未覆盖的位置可能需要多等几秒。
+- **IMS** 使用 [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) 输出 48 kHz 双声道。可用同一耳机模型、增益和 24 位量化设置。扬声器模式播放立体声，布局和 Dialnorm 对 IMS 无效。
 
 ## 接入方式
 
@@ -89,6 +92,8 @@ ad-joc-layout=2.0
 
 例如，文件有普通话 AAC 和英语 E-AC-3 两条音轨，后者在插件日志中可能是 `audio track 1`（从 0 开始），在 mpv 中是 `--aid=2`。切换 mpv 音轨可以听原声，但不会更换插件探测的源轨。若有多条 E-AC-3，建议用原生版选轨。
 
+播放 AC-4 时，查看插件或原生版日志中的 `AC-4 A-JOC` 或 `AC-4 IMS`。对于 A-JOC 裸流，插件直接把渲染后的 PCM 作为主音轨，mpv 可据此显示时长和定位。对于 M4A、MP4 和 MOV，插件添加外部音轨，保留原文件中的画面和其他音轨。若文件还含有 E-AC-3，插件优先检查 E-AC-3。此时要选 AC-4，请使用原生版。
+
 ## 使用耳机
 
 自备 Rosella `.personalized_headphone` 模型，文件内已包含房间响应。将模型命名为 `binaural.personalized_headphone`，放入以下任一默认位置。
@@ -116,7 +121,7 @@ ad-joc-binaural=yes
 - 插件用 `script-opt=joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 - 原生版用 `ad-joc-hrtf=D:/Audio/HRTF/binaural.personalized_headphone`
 
-找不到默认模型时，IMS 会播放立体声。对于 JOC，插件会保留原音轨，原生版会警告并改用扬声器布局。可通过插件的外部轨名或原生版日志中的 `renderer: binaural`（JOC）、`AC-4 IMS: binaural`（IMS）确认双耳渲染。
+找不到默认耳机模型时，IMS 播放立体声，A-JOC 使用扬声器布局。对于 E-AC-3 JOC，插件保留原音轨，原生版警告后改用扬声器布局。可从插件日志或原生版日志中的 `renderer: binaural`、`AC-4 A-JOC: binaural` 或 `AC-4 IMS: binaural` 确认输出模式。
 
 <a name="options"></a>
 
@@ -130,14 +135,14 @@ ad-joc-binaural=yes
 | `joc-layout` | `ad-joc-layout` | `7.1`，选择[扬声器布局](#扬声器布局与声道顺序)。 |
 | `joc-hrtf` | `ad-joc-hrtf` | 留空自动查找，或指定模型文件的完整路径。 |
 | `joc-ims-bands` | `ad-joc-ims-bands` | IMS 的 QMF 子带数，范围 1 至 64，默认 `64`。 |
-| `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。 |
+| `joc-mode` | `ad-joc-mode` | 双耳距离默认 `mid`，另有 `near` 和 `far`。A-JOC 以此为初始距离，之后跟随对象元数据。 |
 | `joc-rosella-filterbank` | `ad-joc-rosella-filterbank` | 默认 `public`（`1`），另有 `captured`（`2`）。 |
 | `joc-dialnorm` | `ad-joc-dialnorm` | `no`，开启后对白目标电平为 −31 dBFS。 |
 | `joc-gain-db` | `ad-joc-gain-db` | `0` dB，负值衰减。原生版范围 −60 至 +12 dB。 |
 | `joc-int24` | `ad-joc-int24` | `no`，开启后按 24 位量化。 |
 | `joc-pcm` | `ad-joc-pcm` | `no`，控制[普通音频接管](#普通音频接管)。 |
 
-**Dolby Dialnorm** 根据码流标注的对白响度，在渲染前统一调整 5.1、7.1 或 5.1.2 基础音频的所有声道。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
+**Dolby Dialnorm** 根据码流标注的对白响度，在渲染前调整 E-AC-3 JOC 的基础音频或 A-JOC 的对象电平。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
 
 默认输出 float32。开启 24 位量化后，插件交付 24 位整数 PCM，原生版将量化后的样本以 float32 交给 mpv。
 
@@ -211,7 +216,7 @@ ad-joc-binaural=yes
 | 插件无法接管普通音频 | 检查 `joc-ffmpeg` 路径和双耳模型。运行 `ffmpeg -buildconf`，确认包含 `--enable-libsoxr`。 |
 | 未知的 `ad-joc-*` 选项 | 确认启动的是原生播放器。标准 mpv 使用插件配置。 |
 | 切换音轨后语言不对 | 插件的外部轨来自固定的源轨。切到原音轨，或改用原生版并指定 `aid`。 |
-| JOC 跳转后开头与连续播放略有差异 | 跳转会重置渲染状态。原生解码器能获取的目标点之前的音频有限。比较时请从相同起点开始。 |
+| 跳转后开头与连续播放略有差异 | A-JOC 使用同一解码器定位，并提前渲染一段音频以恢复状态。E-AC-3 JOC 原生解码器可用的预卷取决于 mpv 的解复用器。请从相同起点比较 PCM。 |
 
 <a name="build"></a>
 
@@ -228,7 +233,7 @@ ad-joc-binaural=yes
 
 [依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.3.0/include/dekophony_stream.h)。
 
-如需验证 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) 与当前 Dekophony 版本的兼容性，可在独立目录运行上游测试。默认构建跳过 A-JOC 模块，播放器的 AC-4 支持仍限于 IMS。
+默认构建已包含 A-JOC。要在独立目录运行解码器的上游测试，可使用以下命令。`JOC_ENABLE_IMS=OFF` 仅关闭 IMS。
 
 ```powershell
 cmake -S . -B build/ajoc -G "Visual Studio 17 2022" -A x64 -DJOC_BUILD_AJOC_TESTS=ON

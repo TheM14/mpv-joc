@@ -19,7 +19,7 @@ The `allstorage` variant declares [all files access](https://developer.android.c
 
 ## First playback
 
-**AC-4 IMS** uses the same stereo and headphone settings shown below. Open a local AC4, M4A, MP4 or MOV file that the app can read by path. Sources that only expose a `content://` URI without a readable path are unsupported. Look for `AC-4 IMS:` in the log for the rendering mode and band count. The default is 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
+**AC-4 A-JOC and IMS** support local AC4, M4A, MP4 and MOV files the app can read by path. Sources exposing only a `content://` URI without a readable path are unsupported. A-JOC uses the speaker or headphone settings below and starts indexing during playback. IMS supports stereo and binaural playback. Check `AC-4 A-JOC:` or `AC-4 IMS:` in the log for the rendering mode. IMS defaults to 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
 
 1. Open **Settings → Advanced → Edit mpv.conf** in the app. Save the three lines below and restart the app.
 2. Open a local movie or song known to contain E-AC-3 JOC and select the desired language in the audio track menu. This test uses 2.0 speakers and needs no model or separate FFmpeg executable.
@@ -63,6 +63,6 @@ bash fork/tools/android.sh build
 ```
 
 - `prepare` verifies the [locked sources](../../deps.lock.json), patches a private build copy and prepares SDK 36, Build Tools 36.0.0 and NDK r30. `dependencies` fetches and builds native dependencies. CI caches the dependency directory before installing mpv or Dekophony.
-- `build` statically links AC-4-IMS-Deko into `libmpv_joc_eac3.so`, compiles Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and verifies the signature with `apksigner verify`. Checks before and after packaging verify that the decoder exports the IMS functions and `libmpv.so` imports them.
+- `build` links the A-JOC decoder, speaker and binaural renderers and AC-4-IMS-Deko statically into `libmpv_joc_eac3.so`. It builds Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and checks the signature with `apksigner verify`. Checks before and after packaging verify that the adapter exports the AC-4 functions and `libmpv.so` imports them.
 - The [native library check](../../tools/check_android.py) runs before packaging and again inside the APK. It checks AArch64 architecture, the expected 18 libraries and their dependencies. These include `libplayer.so`, `libmpv.so`, `libmpv_joc_eac3.so`, seven FFmpeg libraries, seven Dekophony libraries and `libc++_shared.so`.
 - Outputs are in `build/arm64/artifacts/native/` and `build/arm64/artifacts/apk/`. Each includes `build-info.json`. Review [third-party notices](../../THIRD_PARTY_NOTICES.md) before redistribution.

@@ -7,6 +7,7 @@
 ### Upgrading
 
 - Windows and Android now use [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) to decode E-AC-3 JOC natively. The plugin plays JOC without `ffmpeg.exe`. Ordinary PCM takeover still uses FFmpeg. E-AC-3 without JOC stays with mpv’s regular decoder.
+- Added AC-4 A-JOC playback to the Windows plugin and native decoder with speaker and Rosella binaural rendering, Dialnorm, background indexing and seek pre-roll. The plugin derives bare stream duration from rendered PCM. The native decoder uses mpv’s audio queue.
 - The Windows plugin, native Windows player and Android arm64 app support AC-4 IMS stereo decoding and binaural rendering with the existing headphone profile.
 - When upgrading the Windows plugin, replace `scripts/joc_mpv.dll` and the seven `dekophony_*.dll` files in its parent directory together. Remove any previous `joc-core` override or point it to the matching `dekophony_core.dll`.
 - Binaural playback uses a user-supplied Rosella `.personalized_headphone` model. Check any existing `joc-hrtf` or `ad-joc-hrtf` setting. You can try JOC without a model in [speaker mode](README.en.md#installation-and-first-playback).
@@ -30,7 +31,7 @@
 
 ### Build and verification
 
-- Pinned [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) for optional A-JOC module tests on Windows.
+- Default builds link [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) statically. Run the upstream module tests on Windows and use the [A-JOC comparison tool](tools/verify_ajoc.py) to compare PCM from both playback paths.
 - The [dependency lock](deps.lock.json) pins mpv v0.42.0, Dekophony, mpv-android and key build dependencies separately. Builds patch a private copy of mpv and check compatibility with upstream HEAD separately.
 - Windows CI builds the plugin, mpv and libmpv and checks runtime dependencies and fallback playback. A new [comparison tool](tools/verify_parity.ps1) checks complete PCM recordings.
 - Android CI produces arm64 libraries and an `allstorage` debug APK, then checks the signature and bundled dependencies. Debug builds need no release signing key.

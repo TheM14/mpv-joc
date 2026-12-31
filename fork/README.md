@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [安装与设置](../README.md#使用内置解码器的-mpv) · [mpv.conf 示例](mpv.conf.example) · [Android](docs/android.md) · [构建与验证](#开发与构建)
 
-`ad_joc` 是编入 mpv 和 libmpv 的音频解码器。Dekophony 原生解码和渲染所选的 E-AC-3 JOC 音轨，mpv 管理时间戳、视频、字幕、音轨切换、滤镜和设备输出。整个过程在播放器内完成。
+`ad_joc` 是编入 mpv 和 libmpv 的音频解码器。Dekophony 原生解码和渲染所选的 E-AC-3 JOC 或 AC-4 A-JOC 音轨，IMS 音轨沿用 AC-4-IMS-Deko，mpv 管理时间戳、视频、字幕、音轨切换、滤镜和设备输出。整个过程在播放器内完成。
 
 ## 在 Windows 上选轨
 
@@ -22,11 +22,15 @@
 
 ## 解码、回退和跳转
 
-[解码器](files/audio/decode/ad_joc.c) 最多保留 16 个数据包，检查开头的 8 个同步帧。检测到 JOC 后，[适配层](native/joc_bed.cpp) 使用 Dekophony 的 `RawDecoder` 解码，每帧压缩数据与对应的 1536 个 PCM 采样一起送入渲染器。没有 JOC 时，mpv 的常规解码器会依次收到原始数据包和流结束信号，日志中会出现 `carries no JOC metadata`。
+对于 E-AC-3，[解码器](files/audio/decode/ad_joc.c) 最多保留 16 个数据包，检查开头的 8 个同步帧。检测到 JOC 后，[适配层](native/joc_bed.cpp) 使用 Dekophony 的 `RawDecoder` 解码，每帧压缩数据与对应的 1536 个 PCM 采样一起送入渲染器。没有 JOC 时，mpv 的常规解码器会依次收到原始数据包和流结束信号，日志中会出现 `carries no JOC metadata`。
 
 启用 `ad-joc-pcm=yes` 后，其他已注册编码使用 libavcodec 解码和 libswresample 转换，按固定声源渲染。输入结束时会排空解码器、重采样器和渲染器，交付长度受有效输入样本数限制。遇到不支持的音轨，可关闭接管再试。
 
-跳转时解码器清空旧包、音频和时间戳，并重建渲染流。普通音频在跳转后可能先遇到损坏或不完整的包，重新计时会优先使用首个成功解码帧的时间戳。原生解码器可用的预卷取决于 mpv 的解复用器。跳转后的短暂差异不宜用来判断连续播放的 PCM 是否一致。
+E-AC-3 和普通音频跳转时，解码器清空旧包、音频和时间戳，并重建渲染流。普通音频在跳转后可能先遇到损坏或不完整的包，重新计时会优先使用首个成功解码帧的时间戳。原生解码器可用的预卷取决于 mpv 的解复用器。跳转后的短暂差异不宜用来判断连续播放的 PCM 是否一致。
+
+本地 AC-4 使用[文件解码适配层](native/joc_ac4.cpp)。M4A、MP4 和 MOV 由 libavformat 提供时间戳，裸流由[同步帧解复用器](files/demux/demux_joc_ac4.c)读取。`ad=joc` 启用 mpv 的音频解码队列，跳转时保留当前文件解码器。
+
+A-JOC 在首次输出 PCM 时启动后台索引。`msg-level=ad=v` 可查看定位前已覆盖的 48 kHz 节目采样数和完成状态。索引不可用时仍可按需定位。扬声器和双耳分别预卷 16,384 和 81,920 个采样，起点向前对齐到 512 个采样的边界。双耳渲染块剩余的音频不足以播放到下一块生成时，解码器会先准备好下一块。
 
 <a name="development"></a>
 
@@ -67,5 +71,17 @@
 用 `-Dialnorm` 验证对白响度调整时，请选用对白电平高于 −31 dBFS 的 JOC 素材，并与同样开启 Dialnorm 的基线比较。标注为 −31 dBFS 的音轨在开关前后应保持一致。
 
 [比较工具](../tools/compare_wav.py) 检查格式、声道掩码、帧数和完整 PCM 的 SHA-256，并在格式一致时报告首个不同字节、采样帧和声道。实际声卡输出、解码器交给 mpv 的帧和 mpv 输出端的录音属于不同的测量位置。
+
+### 对照 A-JOC 播放结果
+
+[验证脚本](../tools/verify_ajoc.py) 用原版 mpv 加载插件，并用原生版播放相同区间。以下命令在仓库根目录运行，检查从第 120 秒开始的 24,000 个采样。请替换原版 mpv 和素材路径。双耳测试可将 `--layout 7.1` 换成 `--profile` 和耳机模型路径。省略 `--start` 和 `--length` 可比较完整短流。
+
+```powershell
+python -I tools/verify_ajoc.py `
+    --player .\build\windows\artifacts\player\mpv.exe `
+    --stock .\stock\mpv.exe `
+    --plugin .\build\windows\artifacts\cplugin\scripts\joc_mpv.dll `
+    --layout 7.1 --start 120 --length 0.5 .\sample.ac4
+```
 
 [项目许可](../LICENSE) · [mpv 许可文本](../LICENSE-mpv) · [第三方声明](../THIRD_PARTY_NOTICES.md)

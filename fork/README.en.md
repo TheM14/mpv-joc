@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [Installation and settings](../README.en.md#use-mpv-with-the-built-in-decoder) · [Example mpv.conf](mpv.conf.example) · [Android](docs/android.en.md) · [Build and test](#development-and-builds)
 
-`ad_joc` is an audio decoder built into mpv and libmpv. Dekophony decodes and renders the selected E-AC-3 JOC track natively. mpv manages timestamps, video, subtitles, track switching, filters and device output. Everything runs inside the player.
+`ad_joc` is an audio decoder built into mpv and libmpv. Dekophony decodes and renders the selected E-AC-3 JOC or AC-4 A-JOC track natively. IMS uses AC-4-IMS-Deko. mpv manages timestamps, video, subtitles, track switching, filters and device output. Everything runs inside the player.
 
 ## Select a track on Windows
 
@@ -22,11 +22,15 @@ Download `mpv-ad-joc-windows` from a successful [Windows build](https://github.c
 
 ## Decoding, fallback and seeking
 
-The [decoder](files/audio/decode/ad_joc.c) retains up to 16 packets while checking the first 8 syncframes. Once it detects JOC, the [adapter](native/joc_bed.cpp) uses Dekophony’s `RawDecoder` to pair each compressed audio frame with 1536 PCM samples per channel for rendering. If the probe finds no JOC, it replays the original packets in order to mpv’s regular decoder and forwards the end-of-stream signal. The log reports `carries no JOC metadata` on this path.
+For E-AC-3, the [decoder](files/audio/decode/ad_joc.c) retains up to 16 packets while checking the first 8 syncframes. Once it detects JOC, the [adapter](native/joc_bed.cpp) uses Dekophony’s `RawDecoder` to pair each compressed audio frame with 1536 PCM samples per channel for rendering. If the probe finds no JOC, it replays the original packets in order to mpv’s regular decoder and forwards the end-of-stream signal. The log reports `carries no JOC metadata` on this path.
 
 With `ad-joc-pcm=yes`, other registered codecs use libavcodec for decoding and libswresample for conversion. The renderer treats the channels as fixed sound sources. At the end of the track, the decoder drains the pipeline and limits output to the valid input sample count. If a particular codec fails, try disabling takeover.
 
-Seeking clears queued packets, audio and timestamps and recreates the render stream. For ordinary audio, the first packet after a seek may be incomplete or damaged. The decoder prefers the timestamp of the first successfully decoded frame when available. The amount of audio available before the seek target depends on mpv's demuxer. Compare continuous playback from a common starting point to check PCM consistency.
+For E-AC-3 and ordinary audio, seeking clears queued packets, audio and timestamps and recreates the render stream. For ordinary audio, the first packet after a seek may be incomplete or damaged. The decoder prefers the timestamp of the first successfully decoded frame when available. The amount of audio available before the seek target depends on mpv's demuxer. Compare continuous playback from a common starting point to check PCM consistency.
+
+Local AC-4 playback uses the [file decoder adapter](native/joc_ac4.cpp). Libavformat supplies timestamps for M4A, MP4 and MOV. The [syncframe demuxer](files/demux/demux_joc_ac4.c) handles bare streams. With `ad=joc`, mpv uses its audio decoder queue and keeps the file decoder open across seeks.
+
+A-JOC starts background indexing on the first PCM block. Use `msg-level=ad=v` to see how many 48 kHz presentation samples the index covers and whether it is complete. On-demand seeking remains available if indexing fails. Speaker and binaural rendering use 16,384 and 81,920 samples of pre-roll respectively, rounded down to a 512-sample start boundary. If the remaining binaural block would run out before the next block is ready, the decoder primes that block before resuming playback.
 
 <a name="development"></a>
 
@@ -67,5 +71,17 @@ Record a baseline using the same decoder and playback path. Match the media, tra
 To test `-Dialnorm`, use a JOC track with a dialogue level above −31 dBFS and a baseline recorded with Dialnorm enabled. A track tagged at −31 dBFS should give identical results with the option on and off.
 
 The [comparison tool](../tools/compare_wav.py) checks format, channel mask, frame count and SHA-256 of the full PCM payload. For matching formats it reports the first differing byte, sample frame and channel. Device output, frames delivered by the decoder and the player's output recording are distinct measurement points.
+
+### Compare A-JOC playback
+
+The [verification script](../tools/verify_ajoc.py) compares the same interval in stock mpv with the plugin and the native player. Run this example from the repository root to check 24,000 samples starting at 120 seconds. Substitute your stock mpv and media paths. For binaural playback, replace `--layout 7.1` with `--profile` and your headphone model path. Omit `--start` and `--length` for a complete short stream.
+
+```powershell
+python -I tools/verify_ajoc.py `
+    --player .\build\windows\artifacts\player\mpv.exe `
+    --stock .\stock\mpv.exe `
+    --plugin .\build\windows\artifacts\cplugin\scripts\joc_mpv.dll `
+    --layout 7.1 --start 120 --length 0.5 .\sample.ac4
+```
 
 [Project license](../LICENSE) · [mpv license text](../LICENSE-mpv) · [Third-party notices](../THIRD_PARTY_NOTICES.md)

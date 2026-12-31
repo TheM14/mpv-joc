@@ -18,9 +18,9 @@ The Windows plugin, native player and Android builds include the Dekophony core 
 
 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) · [MIT](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.2/LICENSE) · Copyright (c) 2027 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.2/THIRD_PARTY_NOTICES.md)
 
-A-JOC 解码器仅用于可选的兼容性测试，插件和播放器均不包含该模块。
+Windows 插件以及 Windows 和 Android 原生播放器的 `mpv_joc_eac3` 适配库静态链接 `ac4_ajoc_decoder`，并复用同一版本的 Dekophony 扬声器和 Rosella 双耳渲染器。
 
-The optional compatibility tests build the A-JOC decoder. The plugin and player packages omit it.
+The Windows plugin and the native `mpv_joc_eac3` adapter on Windows and Android statically link `ac4_ajoc_decoder` and reuse the matching Dekophony speaker and Rosella binaural renderers.
 
 ## AC-4-IMS-Deko
 
@@ -32,7 +32,7 @@ The Windows plugin and the `mpv_joc_eac3` adapter on Windows and Android statica
 
 ## foo_input_joc
 
-容器读取逻辑改编自 [foo_input_joc](https://github.com/TheM14/foo_input_joc)（[MIT](LICENSE)，Copyright (c) 2026 TheM14）。The plugin adapts container I/O from foo_input_joc under the same MIT license.
+容器读取、A-JOC 渲染和跳转逻辑参考了 [foo_input_joc](https://github.com/TheM14/foo_input_joc)（[MIT](LICENSE)，Copyright (c) 2026 TheM14）。The container reader, A-JOC rendering and seek handling draw on foo_input_joc under the same MIT license.
 
 ## mpv 与客户端接口 / mpv and its client API
 
