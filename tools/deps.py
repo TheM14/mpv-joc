@@ -128,11 +128,17 @@ def prepare(root, name, ref=None):
                 if i and fingerprint != spec['tree']:
                     raise ValueError('mpv patch is not idempotent')
                 spec['tree'] = fingerprint
+        elif name == 'ac4ajoc':
+            header = (source / 'include/dekophony_ac4_version.h').read_text()
+            if f'DEKOPHONY_AC4_VERSION_STRING "{spec["version"][1:]}"' not in header:
+                raise ValueError('Dekophony AC-4 A-JOC version mismatch')
+            api = (source / 'module/ac4_ajoc_decoder/include/dekophony_ac4_ajoc.h').read_text()
+            if f'#define DEKOPHONY_AC4_AJOC_ABI_VERSION {spec["abi"]}u' not in api:
+                raise ValueError('Dekophony AC-4 A-JOC ABI mismatch')
         elif name == 'ac4ims':
             header = (source / 'include/ac4ims/version.h').read_text()
             if f'version[] = "{spec["version"][1:]}"' not in header:
                 raise ValueError('AC-4-IMS-Deko version mismatch')
-            spec['tree'] = tree_hash(source)
         else:
             header = (source / 'include/dekophony_version.h').read_text()
             if f'DEKOPHONY_VERSION_STRING "{spec["version"][1:]}"' not in header:
@@ -140,6 +146,7 @@ def prepare(root, name, ref=None):
             api = (source / 'include/dekophony_core.h').read_text()
             if f'#define DEKOPHONY_ABI_VERSION {spec["abi"]}u' not in api:
                 raise ValueError('Dekophony ABI mismatch')
+        if name != 'mpv':
             spec['tree'] = tree_hash(source)
         target = root / (name + '-' + spec['tree'][:16])
         if target.exists():
@@ -185,6 +192,7 @@ def main():
     cli.add_argument('root', type=Path)
     cli.add_argument('--mpv-ref', help='development builds only')
     cli.add_argument('--dekophony-source', type=Path, help='development builds only')
+    cli.add_argument('--with-ajoc', action='store_true', help='prepare the optional AC-4 A-JOC module')
     ims = cli.add_mutually_exclusive_group()
     ims.add_argument('--ac4ims-source', type=Path, help='development builds only')
     ims.add_argument('--without-ims', action='store_true')
@@ -218,6 +226,9 @@ def main():
     if args.android:
         android_setup(root, mpv)
         record['android'] = LOCK['android']
+    if args.with_ajoc:
+        ajoc, record['ac4ajoc'] = prepare(root, 'ac4ajoc')
+        paths['ac4ajoc'] = ajoc.as_posix()
     if not args.without_ims:
         ac4ims, record['ac4ims'] = decoder_source(root, 'ac4ims', args.ac4ims_source)
         paths['ac4ims'] = ac4ims.as_posix()

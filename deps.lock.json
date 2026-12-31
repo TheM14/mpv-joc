@@ -15,6 +15,13 @@
     "abi": 8,
     "modules": ["core", "eac3", "joc", "multichannel_pcm", "equal_power", "rosella", "atmos_master"]
   },
+  "ac4ajoc": {
+    "source": "https://github.com/TheM14/Dekophony-AC-4-Decoder",
+    "version": "v1.0.2",
+    "commit": "6df1654f871df9144a95de0dce5e61dd6d932b88",
+    "zip_sha256": "cefcad733e3a9c1c9208dcec8328973ece3bb1cdfe48539aaa429f00a0b1b3d3",
+    "abi": 1
+  },
   "ac4ims": {
     "source": "https://github.com/TheM14/AC-4-IMS-Deko",
     "version": "v0.1.0",

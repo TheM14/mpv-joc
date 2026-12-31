@@ -12,6 +12,15 @@ if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     endif()
 endif()
 
+# Reuse the host's eac3_decoder and rosella_binaural_renderer. Keep A-JOC
+# validation independent of both the IMS adapter and the player binaries.
+if(AC4AJOC_SOURCE)
+    if(JOC_BUILD_AJOC_TESTS)
+        set(DEKOPHONY_BUILD_TESTS ON)
+    endif()
+    add_subdirectory("${AC4AJOC_SOURCE}/module/ac4_ajoc_decoder" ac4ajoc)
+endif()
+
 # mpv consumes a small C interface. Leave Dekophony's own module ABI intact.
 add_library(mpv_joc_eac3 SHARED joc_bed.cpp)
 target_link_libraries(mpv_joc_eac3 PRIVATE eac3_decoder)
