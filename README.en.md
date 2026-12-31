@@ -84,7 +84,7 @@ ad-joc-layout=2.0
 
 Try a raw `.eac3` or `.ec3` stream, or an E-AC-3 JOC track in MP4 / MOV (including `.m4a`) or Matroska (`.mkv`, `.mka`). The extension, an Atmos label or the `eac3` codec name alone cannot confirm JOC.
 
-- **Plugin** — The plugin checks the first E-AC-3 track it finds. In mpv's track list, look for a selected external track such as `JOC 2.0` or `JOC binaural`. In `joc_decoder.log`, look for `is a JOC stream` or `carries JOC in audio track` followed by `attach:`. Ordinary PCM takeover also uses a `JOC` track title, so check the `probe:` line to identify the source. The plugin reads local files and serves the rendered WAV to mpv over `127.0.0.1`.
+- **Plugin** — The plugin checks the first E-AC-3 track it finds. In mpv's track list, look for a selected external track such as `JOC 2.0` or `JOC binaural`. In `joc_decoder.log`, look for `is a JOC stream` or `carries JOC in audio track` followed by `attach:`. Ordinary PCM takeover also uses a `JOC` track title, so check the `probe:` line to identify the source. The plugin reads local files and serves the rendered PCM to mpv over `127.0.0.1`.
 - **Native player** — Use mpv’s audio track menu or an option such as `--aid=2` to select the original track. In the log produced by `--log-file=mpv-joc.log`, look for `bed: native E-AC-3` to confirm native decoding and `renderer:` to check the output mode. A message saying `carries no JOC metadata` means mpv switched to its regular decoder.
 
 For example, a movie might have Mandarin AAC followed by English E-AC-3. The second track may appear as `audio track 1` in the plugin's zero-based log and as `--aid=2` in mpv. Switching to an original track lets you hear it directly. The plugin keeps its original source selection. Use the native player to choose between several E-AC-3 tracks.
@@ -139,7 +139,7 @@ In `mpv.conf`, use one `script-opt=joc-key=value` line per plugin option. For th
 
 **Dolby Dialnorm** uses the dialogue level in the bitstream to adjust all channels of a 5.1, 7.1 or 5.1.2 bed before rendering. For example, a track tagged at −20 dBFS plays about 11 dB quieter. Set `script-opt=joc-dialnorm=yes` for the plugin or `ad-joc-dialnorm=yes` for the native decoder. Dynamic range compression stays off. Ordinary PCM takeover is unaffected.
 
-Both integrations default to float32 output. With 24-bit quantization enabled, the plugin delivers a 24-bit integer WAV. The native decoder passes the quantized samples to mpv as float32.
+Both integrations default to float32 output. With 24-bit quantization enabled, the plugin delivers 24-bit integer PCM. The native decoder passes the quantized samples to mpv as float32.
 
 <details>
 <summary>Plugin-only options, including FFmpeg, WASAPI and logging</summary>
@@ -177,25 +177,28 @@ Leave this off for JOC alone. When enabled, FFmpeg decodes ordinary audio and De
 
 ## Speaker layouts and channel order
 
-The two integrations share 11 layouts. The table lists samples in renderer order using the speaker identifiers the native decoder passes to mpv. `FL/FR` are front left/right, `FC` is the center, `LFE` is the low-frequency effects channel, `SL/SR` and `BL/BR` are side and rear surrounds, and `WL/WR` are front wides. `TF`, `TS` and `TB` are the front, middle and rear overhead pairs.
+Both integrations read speaker positions from [Dekophony’s speaker renderer](https://github.com/TheM14/Dekophony/blob/v2.3.0/module/dolby_equal_power_speaker_renderer/README.en.md). The table uses mpv speaker names in renderer order. For 7.1, channels 5 and 6 are the rear surrounds and channels 7 and 8 are the side surrounds.
 
-| Layout | Channels | Delivery order |
-|---|---:|---|
+| Layout | Channels | Dekophony output order |
+|---|---|---|
 | 2.0 | 2 | `FL FR` |
 | 3.1 | 4 | `FL FR FC LFE` |
 | 4.0 | 4 | `FL FR BL BR` |
-| 5.1 | 6 | `FL FR FC LFE BL BR` |
-| 7.1 | 8 | `FL FR FC LFE SL SR BL BR` |
-| 5.1.2 | 8 | `FL FR FC LFE BL BR TSL TSR` |
-| 5.1.4 | 10 | `FL FR FC LFE BL BR TFL TFR TBL TBR` |
-| 7.1.2 | 10 | `FL FR FC LFE SL SR BL BR TSL TSR` |
-| 7.1.4 | 12 | `FL FR FC LFE SL SR BL BR TFL TFR TBL TBR` |
-| 9.1.4 | 14 | `FL FR FC LFE SL SR BL BR WL WR TFL TFR TBL TBR` |
-| 9.1.6 | 16 | `FL FR FC LFE SL SR BL BR WL WR TFL TFR TSL TSR TBL TBR` |
+| 5.1 | 6 | `FL FR FC LFE SL SR` |
+| 6.0 | 6 | `FL FR SL SR BL BR` |
+| 7.1 | 8 | `FL FR FC LFE BL BR SL SR` |
+| 5.1.2 | 8 | `FL FR FC LFE SL SR TSL TSR` |
+| 5.1.4 | 10 | `FL FR FC LFE SL SR TFL TFR TBL TBR` |
+| 7.1.2 | 10 | `FL FR FC LFE BL BR SL SR TSL TSR` |
+| 7.1.4 | 12 | `FL FR FC LFE BL BR SL SR TFL TFR TBL TBR` |
+| 9.1.4 | 14 | `FL FR FC LFE BL BR SL SR TFL TFR TBL TBR WL WR` |
+| 9.1.6 | 16 | `FL FR FC LFE BL BR SL SR TFL TFR TBL TBR TSL TSR WL WR` |
 
-For 5.1-based layouts, mpv labels the single surround pair `BL BR`. The 7.1 and 9.1 families deliver side surrounds `SL SR` before rear surrounds `BL BR`.
+`FL/FR` are front left/right, `FC` is the center and `LFE` carries low-frequency effects. `SL/SR` are side surrounds, `BL/BR` are rear surrounds and `WL/WR` are front wides. `TF`, `TS` and `TB` denote the front, middle and rear overhead pairs.
 
-**Prefer the native player for multichannel systems.** The plugin WAV declares left and right for stereo and uses a zero channel mask for multichannel audio. mpv may infer positions from the channel count, and both 7.1 and 5.1.2 have eight channels. The native decoder supplies the mapping above. Filters, mixing and device negotiation can still reorder or reduce the channels. Check mpv's audio output (AO) and your device settings.
+The native decoder labels each channel in the order shown above. When attaching a track, the plugin places PCM in channel mask order, which changes the interleaving for 6.0 and 9.1.6. Layouts with top middle or front wide channels use raw PCM with a 64-bit channel mask through mpv’s libavformat demuxer. Other layouts use WAV. Filters and device negotiation can change the layout, so check mpv’s audio output (AO).
+
+WAV captures with `joc-attach=no` retain the order above. The mask is zero if WAV cannot represent that order or those speaker positions.
 
 <a name="help"></a>
 

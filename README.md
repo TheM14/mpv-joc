@@ -84,7 +84,7 @@ ad-joc-layout=2.0
 
 建议用 `.eac3`、`.ec3` 裸流，或 MP4 / MOV（含 `.m4a`）、Matroska（`.mkv`、`.mka`）里的 E-AC-3 JOC 音轨。扩展名、Atmos 标记或播放器显示的 `eac3` 都不足以判断该轨是否包含 JOC。
 
-- **插件**检查容器中找到的第一条 E-AC-3 音轨。打开 mpv 音轨列表，确认已选中 `JOC 2.0` 或 `JOC binaural` 等外部音轨。`joc_decoder.log` 中的 `is a JOC stream` 或 `carries JOC in audio track` 表示识别成功，`attach:` 记录挂载结果。普通 PCM 接管也会出现带 `JOC` 前缀的轨名，可从 `probe:` 区分。插件只读取本地文件，通过 `127.0.0.1` 将渲染后的 WAV 交给 mpv。
+- **插件**检查容器中找到的第一条 E-AC-3 音轨。打开 mpv 音轨列表，确认已选中 `JOC 2.0` 或 `JOC binaural` 等外部音轨。`joc_decoder.log` 中的 `is a JOC stream` 或 `carries JOC in audio track` 表示识别成功，`attach:` 记录挂载结果。普通 PCM 接管也会出现带 `JOC` 前缀的轨名，可从 `probe:` 区分。插件只读取本地文件，通过 `127.0.0.1` 将渲染后的 PCM 交给 mpv。
 - **原生版**保留原音轨，用 mpv 音轨菜单或 `--aid=2` 选轨。查看 `--log-file=mpv-joc.log` 生成的日志，`bed: native E-AC-3` 表示 Dekophony 正在解码，`renderer:` 显示输出模式。若出现 `carries no JOC metadata`，说明已回退到 mpv 常规解码。
 
 例如，文件有普通话 AAC 和英语 E-AC-3 两条音轨，后者在插件日志中可能是 `audio track 1`（从 0 开始），在 mpv 中是 `--aid=2`。切换 mpv 音轨可以听原声，但不会更换插件探测的源轨。若有多条 E-AC-3，建议用原生版选轨。
@@ -139,7 +139,7 @@ ad-joc-binaural=yes
 
 **Dolby Dialnorm** 根据码流标注的对白响度，在渲染前统一调整 5.1、7.1 或 5.1.2 基础音频的所有声道。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
 
-默认输出 float32。开启 24 位量化后，插件交付 24 位整数 WAV，原生版将量化后的样本以 float32 交给 mpv。
+默认输出 float32。开启 24 位量化后，插件交付 24 位整数 PCM，原生版将量化后的样本以 float32 交给 mpv。
 
 <details>
 <summary>插件专用选项，包括 FFmpeg、WASAPI 和日志</summary>
@@ -177,25 +177,28 @@ ad-joc-binaural=yes
 
 ## 扬声器布局与声道顺序
 
-两种方式共同支持下列 11 种布局。表中按渲染顺序列出原生解码器交给 mpv 的声道标识。`FL/FR` 为前左/右，`FC` 为中置，`LFE` 为低频效果，`SL/SR` 和 `BL/BR` 为侧、后环绕，`WL/WR` 为前方宽声道，`TF`、`TS`、`TB` 分别表示顶部前、中、后。
+两种接入方式都从 [Dekophony 的扬声器渲染器](https://github.com/TheM14/Dekophony/blob/v2.3.0/module/dolby_equal_power_speaker_renderer/README.md#输出与声道顺序)读取各声道的位置。下表按渲染器的输出顺序列出 mpv 声道名。以 7.1 为例，第 5、6 路是后环绕，第 7、8 路是侧环绕。
 
-| 布局 | 声道数 | 交付顺序 |
-|---|---:|---|
+| 布局 | 声道数 | Dekophony 输出顺序 |
+|---|---|---|
 | 2.0 | 2 | `FL FR` |
 | 3.1 | 4 | `FL FR FC LFE` |
 | 4.0 | 4 | `FL FR BL BR` |
-| 5.1 | 6 | `FL FR FC LFE BL BR` |
-| 7.1 | 8 | `FL FR FC LFE SL SR BL BR` |
-| 5.1.2 | 8 | `FL FR FC LFE BL BR TSL TSR` |
-| 5.1.4 | 10 | `FL FR FC LFE BL BR TFL TFR TBL TBR` |
-| 7.1.2 | 10 | `FL FR FC LFE SL SR BL BR TSL TSR` |
-| 7.1.4 | 12 | `FL FR FC LFE SL SR BL BR TFL TFR TBL TBR` |
-| 9.1.4 | 14 | `FL FR FC LFE SL SR BL BR WL WR TFL TFR TBL TBR` |
-| 9.1.6 | 16 | `FL FR FC LFE SL SR BL BR WL WR TFL TFR TSL TSR TBL TBR` |
+| 5.1 | 6 | `FL FR FC LFE SL SR` |
+| 6.0 | 6 | `FL FR SL SR BL BR` |
+| 7.1 | 8 | `FL FR FC LFE BL BR SL SR` |
+| 5.1.2 | 8 | `FL FR FC LFE SL SR TSL TSR` |
+| 5.1.4 | 10 | `FL FR FC LFE SL SR TFL TFR TBL TBR` |
+| 7.1.2 | 10 | `FL FR FC LFE BL BR SL SR TSL TSR` |
+| 7.1.4 | 12 | `FL FR FC LFE BL BR SL SR TFL TFR TBL TBR` |
+| 9.1.4 | 14 | `FL FR FC LFE BL BR SL SR TFL TFR TBL TBR WL WR` |
+| 9.1.6 | 16 | `FL FR FC LFE BL BR SL SR TFL TFR TBL TBR TSL TSR WL WR` |
 
-5.1 系列布局的唯一一对环绕声道在 mpv 中标为 `BL BR`。7.1 和 9.1 系列先交付侧环绕 `SL SR`，再交付后环绕 `BL BR`。
+`FL/FR` 为前左/右，`FC` 为中置，`LFE` 为低频效果，`SL/SR` 为侧环绕，`BL/BR` 为后环绕，`WL/WR` 为前宽。顶前、顶中、顶后分别用 `TF`、`TS`、`TB` 表示。
 
-**多声道设备优先用原生版。** 插件的 WAV 只在立体声时声明左右位置，多声道掩码为 0。mpv 可能按声道数推断位置，例如 7.1 和 5.1.2 都有八个声道。原生版按表设置声道映射。滤镜、混音和设备协商仍可能重排或减少声道，请核对 mpv 实际音频输出（AO）及设备设置。
+原生版直接按上表标记声道。插件自动挂轨时按声道掩码排列 PCM，6.0 和 9.1.6 会相应调整交错顺序。含顶中或前宽声道的布局通过 mpv 的 libavformat 读取裸 PCM，并指定 64 位声道掩码。其余布局使用 WAV。滤镜和设备协商仍可能改变声道配置，请核对 mpv 的音频输出（AO）。
+
+使用 `joc-attach=no` 抓取 WAV 时，PCM 保留上表顺序。若 WAV 掩码无法表达该顺序或位置，掩码为 0。
 
 <a name="help"></a>
 
