@@ -220,14 +220,17 @@ def smoke(root, player, ffmpeg, system, ims):
                 'Expected the public Rosella filterbank as the ad_joc default')
         require(re.search(rb'--ad-joc-dialnorm\s+Flag \(default: no\)', options),
                 'Expected JOC Dialnorm to default to off')
+        require(re.search(rb'--ad-joc-force-ajoc-mode\s+Flag \(default: no\)', options),
+                'Expected A-JOC to follow object binaural modes by default')
         require((b'--ad-joc-ims-bands' in options) == ims,
                 'Native IMS support does not match the selected dependencies')
         plugin = player.parent / 'cplugin/scripts/joc_mpv.dll'
         log = tmp / 'plugin.log'
-        plugin_opts = f'joc-dialnorm=yes,joc-pcm=yes,joc-log={log.as_posix()}'
+        plugin_opts = f'joc-dialnorm=yes,joc-pcm=yes,joc-force-ajoc-mode=yes,joc-log={log.as_posix()}'
         for mode, args in [
             ('ref', []),
-            ('native', ['--ad=joc', '--ad-joc-binaural=no', '--ad-joc-pcm=yes', '--ad-joc-dialnorm=yes']),
+            ('native', ['--ad=joc', '--ad-joc-binaural=no', '--ad-joc-pcm=yes',
+                        '--ad-joc-dialnorm=yes', '--ad-joc-force-ajoc-mode=yes']),
             ('plugin', ['--script=' + str(plugin), '--script-opts=' + plugin_opts]),
         ]:
             run(player / 'mpv.exe', '--no-config', '--no-load-scripts', '--vo=null',
@@ -243,7 +246,7 @@ def smoke(root, player, ffmpeg, system, ims):
         plugin_log = log.read_text(errors='replace')
         require('is not JOC (no JOC metadata)' in plugin_log and 'takeover' not in plugin_log,
                 'Plugin did not leave plain E-AC-3 with mpv')
-        require('unknown option joc-dialnorm' not in plugin_log, 'Plugin did not recognize joc-dialnorm')
+        require('unknown option joc-' not in plugin_log, 'Plugin rejected a smoke test option')
         print('Four-frame fallback and cplugin probe passed')
 
 

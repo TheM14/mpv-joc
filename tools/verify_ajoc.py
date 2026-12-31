@@ -28,6 +28,10 @@ def capture(args, folder, plugin):
                f'int24={"yes" if args.int24 else "no"}']
     if args.profile:
         options.append(f'hrtf={args.profile.resolve().as_posix()}')
+    if args.mode:
+        options.append(f'mode={args.mode}')
+    if args.force_ajoc_mode:
+        options.append('force-ajoc-mode=yes')
     if plugin:
         options += [f'output={"binaural" if args.profile else "speaker"}', f'log={log.as_posix()}']
         cmd += [f'--script={args.plugin.resolve()}',
@@ -38,6 +42,8 @@ def capture(args, folder, plugin):
     result = subprocess.run([*cmd, args.file.resolve()], stdin=subprocess.DEVNULL, timeout=args.timeout)
     messages = log.read_text(encoding='utf-8', errors='replace') if log.exists() else ''
     marker = 'native AC-4 A-JOC' if plugin else 'AC-4 A-JOC:'
+    if plugin and 'unknown option joc-' in messages:
+        raise RuntimeError(f'Plugin rejected an option\n{messages[:1500]}')
     if result.returncode or marker not in messages or not output.is_file():
         raise RuntimeError(f'{name} failed to play A-JOC\n{messages[-1500:]}')
     with output.open('rb') as stream:
@@ -55,9 +61,12 @@ def main():
     parser.add_argument('--player', type=Path, required=True, help='native mpv.exe')
     parser.add_argument('--stock', type=Path, required=True, help='stock mpv.exe')
     parser.add_argument('--plugin', type=Path, required=True, help='joc_mpv.dll')
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument('--layout', default='7.1')
-    mode.add_argument('--profile', type=Path, help='Rosella .personalized_headphone model')
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--layout', default='7.1')
+    output.add_argument('--profile', type=Path, help='Rosella .personalized_headphone model')
+    parser.add_argument('--mode', choices=('near', 'mid', 'far'), help='initial binaural distance')
+    parser.add_argument('--force-ajoc-mode', action='store_true',
+                        help='override object binaural modes with the selected distance')
     parser.add_argument('--dialnorm', action='store_true')
     parser.add_argument('--int24', action='store_true')
     parser.add_argument('--start', type=float, default=0, help='seek target in seconds')
@@ -65,6 +74,8 @@ def main():
     parser.add_argument('--timeout', type=float, default=180, help='seconds per player')
     parser.add_argument('file', type=Path)
     args = parser.parse_args()
+    if (args.mode or args.force_ajoc_mode) and not args.profile:
+        parser.error('--mode and --force-ajoc-mode require --profile')
     if args.start < 0 or (args.length is not None and round(args.length * 48000) < 1) or args.timeout <= 0:
         parser.error('invalid start, length or timeout')
     with tempfile.TemporaryDirectory() as tmp:
