@@ -6,13 +6,15 @@
 
 ### Upgrading
 
-- Windows and Android now use [Dekophony 2.2.0](https://github.com/TheM14/Dekophony/tree/v2.2.0) to decode E-AC-3 JOC natively. The plugin plays JOC without `ffmpeg.exe`. Ordinary PCM takeover still uses FFmpeg. E-AC-3 without JOC stays with mpv’s regular decoder.
+- Windows and Android now use [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) to decode E-AC-3 JOC natively. The plugin plays JOC without `ffmpeg.exe`. Ordinary PCM takeover still uses FFmpeg. E-AC-3 without JOC stays with mpv’s regular decoder.
 - The Windows plugin, native Windows player and Android arm64 app support AC-4 IMS stereo decoding and binaural rendering with the existing headphone profile.
 - When upgrading the Windows plugin, replace `scripts/joc_mpv.dll` and the seven `dekophony_*.dll` files in its parent directory together. Remove any previous `joc-core` override or point it to the matching `dekophony_core.dll`.
 - Binaural playback uses a user-supplied Rosella `.personalized_headphone` model. Check any existing `joc-hrtf` or `ad-joc-hrtf` setting. You can try JOC without a model in [speaker mode](README.en.md#installation-and-first-playback).
 
 ### Playback fixes
 
+- Both integrations follow Dekophony’s speaker positions. This fixes swapped side and rear surrounds in the native 7.1 path. The plugin now distinguishes 7.1 from 5.1.2 and supports 6.0.
+- The plugin limits external track selection to the current file so the next file can play its only audio track.
 - The plugin selects the rendered track before playback begins and restores the previous mute state after probing. Closing a file releases active loopback connections and stops the container reader.
 - The plugin serves the requested WAV byte range and prefers the target audio track’s duration. It fixes an issue where some 7.1 files produced only a WAV header.
 - For ordinary audio takeover, the plugin uses the headphone model and labels the rendered track as binaural.
@@ -28,6 +30,7 @@
 
 ### Build and verification
 
+- Pinned [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) for optional A-JOC module tests on Windows.
 - The [dependency lock](deps.lock.json) pins mpv v0.42.0, Dekophony, mpv-android and key build dependencies separately. Builds patch a private copy of mpv and check compatibility with upstream HEAD separately.
 - Windows CI builds the plugin, mpv and libmpv and checks runtime dependencies and fallback playback. A new [comparison tool](tools/verify_parity.ps1) checks complete PCM recordings.
 - Android CI produces arm64 libraries and an `allstorage` debug APK, then checks the signature and bundled dependencies. Debug builds need no release signing key.
