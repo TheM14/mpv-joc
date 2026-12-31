@@ -12,20 +12,17 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     fork/files/audio/decode/ad_joc.c fork/files/audio/decode/ad_joc.h
     fork/files/audio/decode/joc_eac3.c fork/files/audio/decode/joc_eac3.h
     fork/files/audio/decode/joc_bed.h fork/files/audio/decode/joc_ims.h
-    fork/files/audio/decode/joc_layout.h)
+    fork/files/audio/decode/joc_layout.h fork/files/audio/decode/joc_ac4.h)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 set(DEKOPHONY_SOURCE "" CACHE PATH "Development checkout of Dekophony")
 option(JOC_ENABLE_IMS "Enable AC-4 IMS playback in the Windows plugin and native player" ON)
-option(JOC_BUILD_AJOC_TESTS "Build the AC-4 A-JOC module and its upstream tests" OFF)
+option(JOC_BUILD_AJOC_TESTS "Build the upstream AC-4 A-JOC tests" OFF)
 set(AC4IMS_SOURCE "" CACHE PATH "Development checkout of AC-4-IMS-Deko")
 set(MPV_REF "" CACHE STRING "Development override for the locked mpv revision")
 set(sources "${CMAKE_BINARY_DIR}/sources")
 set(args "${sources}")
 if(DEKOPHONY_SOURCE)
     list(APPEND args --dekophony-source "${DEKOPHONY_SOURCE}")
-endif()
-if(JOC_BUILD_AJOC_TESTS)
-    list(APPEND args --with-ajoc)
 endif()
 if(NOT JOC_ENABLE_IMS)
     list(APPEND args --without-ims)
@@ -57,9 +54,9 @@ if(JOC_ENABLE_IMS)
     endfunction()
     joc_add_ac4ims()
 endif()
+string(JSON AC4AJOC_SOURCE GET "${paths}" ac4ajoc)
 if(JOC_BUILD_AJOC_TESTS)
     enable_testing()
-    string(JSON AC4AJOC_SOURCE GET "${paths}" ac4ajoc)
 endif()
 add_subdirectory(fork/native)
 set_target_properties(mpv_joc_eac3 PROPERTIES
@@ -90,10 +87,8 @@ add_library(joc_mpv SHARED
     src/plugin/wav.cpp
 )
 add_dependencies(joc_mpv dekophony_sdk)
+joc_link_ac4(joc_mpv)
 if(JOC_ENABLE_IMS)
-    target_sources(joc_mpv PRIVATE fork/native/joc_ims.cpp)
-    target_link_libraries(joc_mpv PRIVATE ac4ims)
-    target_compile_definitions(joc_mpv PRIVATE JOC_HAS_IMS=1)
     add_custom_command(TARGET dekophony_sdk POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/fork/files/audio/decode/joc_ims.h"

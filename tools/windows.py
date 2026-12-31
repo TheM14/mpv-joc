@@ -80,6 +80,9 @@ def verify_sdk(root, config, paths, info):
     getattr(ctypes.CDLL(str(plugin)), 'mpv_open_cplugin')
     adapter = ctypes.CDLL(str(runtime / 'mpv_joc_eac3.dll'))
     check_speaker_maps(runtime, adapter)
+    require(info['ac4ajoc']['commit'] == LOCK['ac4ajoc']['commit'], 'Unexpected A-JOC revision')
+    for name in ('open', 'read', 'indexed', 'close'):
+        getattr(adapter, 'joc_ac4_' + name)
     if 'ac4ims' in info:
         require((sdk / 'include/joc_ims.h').is_file(), 'Missing IMS header in the native SDK')
         for name in ('open', 'count', 'read', 'close'):

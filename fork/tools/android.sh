@@ -34,8 +34,9 @@ case $1 in
     build)
         deko=$(jq -er .dekophony "$work/paths.json")
         ac4ims=$(jq -er .ac4ims "$work/paths.json")
+        ac4ajoc=$(jq -er .ac4ajoc "$work/paths.json")
         cmake -S "$root/fork/native" -B "$work/deko-build" -G Ninja -DDEKOPHONY_SOURCE="$deko" \
-            -DAC4IMS_SOURCE="$ac4ims" \
+            -DAC4IMS_SOURCE="$ac4ims" -DAC4AJOC_SOURCE="$ac4ajoc" \
             -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-23 -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_LIBRARY_OUTPUT_DIRECTORY="$work/deko-build/lib" \

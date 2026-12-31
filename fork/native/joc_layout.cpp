@@ -45,7 +45,11 @@ unsigned joc_map_speakers(const char* layout, joc_speaker_map* out) {
     if (!layout || !out || abi() != DEKOPHONY_EQUAL_POWER_ABI_VERSION) return 0;
     const char* const* names = nullptr;
     const unsigned count = query(layout, &names);
-    if (!names || !count || count > JOC_MAX_SPEAKERS) return 0;
+    return joc_translate_speakers(names, count, out);
+}
+
+unsigned joc_translate_speakers(const char* const* names, unsigned count, joc_speaker_map* out) {
+    if (!out || !names || !count || count > JOC_MAX_SPEAKERS) return 0;
 
     *out = {};
     size_t pos = 0;

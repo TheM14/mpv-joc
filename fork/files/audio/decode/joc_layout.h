@@ -19,4 +19,7 @@ JOC_BED_API unsigned joc_map_speakers(const char *layout, struct joc_speaker_map
 
 #ifdef __cplusplus
 }
+
+// The in-process object renderer owns the channel descriptors for A-JOC.
+unsigned joc_translate_speakers(const char *const *names, unsigned count, joc_speaker_map *out);
 #endif
