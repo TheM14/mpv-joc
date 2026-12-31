@@ -20,6 +20,7 @@ struct joc_ac4_options {
     int ims_bands;
     bool dialnorm;
     bool playback; /* allow indexing after the first PCM block */
+    bool force_ajoc_mode; /* use mode for all A-JOC objects in binaural output */
 };
 
 struct joc_ac4_info {

@@ -101,6 +101,8 @@ Config parse_config(const std::string& script_opts, std::string* warnings) {
             else if (value == "far") config.binaural_mode = 2;
             else if (value == "mid") config.binaural_mode = 3;
             else unsupported(key + "=" + value);
+        } else if (key == "joc-force-ajoc-mode") {
+            config.force_ajoc_mode = truthy(value);
         } else if (key == "joc-dialnorm") {
             config.dialnorm = truthy(value);
         } else if (key == "joc-gain-db") {

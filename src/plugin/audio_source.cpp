@@ -35,6 +35,7 @@ bool Source::open(const std::string& path, const joc_decode::Settings& settings,
         opts.ims_bands = settings.ims_bands;
         opts.dialnorm = settings.dialnorm;
         opts.playback = attach;
+        opts.force_ajoc_mode = settings.force_ajoc_mode;
         joc_ac4_error detail{};
         ac4_ = joc_ac4_open(path.c_str(), &opts, &ac4_info_, &detail);
         if (!ac4_) {

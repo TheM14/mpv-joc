@@ -24,6 +24,7 @@ struct ad_joc_params {
     bool int24;         /* quantise the output to the renderer's int24 rule */
     int ims_bands;      /* number of active AC-4 IMS QMF subbands */
     int binaural_mode;  /* JOC_BINAURAL_NEAR(1) / FAR(2) / MID(3) */
+    bool force_ajoc_mode;
     int rosella_filterbank; /* dekophony_rosella_filterbank */
     double gain_db;
 };

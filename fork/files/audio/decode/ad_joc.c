@@ -73,6 +73,7 @@ const struct m_sub_options ad_joc_conf = {
         {"layout", OPT_STRING(layout), .flags = M_OPT_FILE},
         {"mode", OPT_CHOICE(binaural_mode,
                             {"near", 1}, {"far", 2}, {"mid", 3})},
+        {"force-ajoc-mode", OPT_BOOL(force_ajoc_mode)},
         {"rosella-filterbank", OPT_CHOICE(rosella_filterbank,
             {"1", DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC},
             {"public", DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC},
@@ -95,6 +96,7 @@ const struct m_sub_options ad_joc_conf = {
         .hrtf = "",
         .layout = "7.1",
         .binaural_mode = 3,
+        .force_ajoc_mode = false,
         .rosella_filterbank = DEKOPHONY_ROSELLA_FILTERBANK_PUBLIC,
         .gain_db = 0.0,
     },
@@ -1091,6 +1093,7 @@ static struct mp_decoder *create(struct mp_filter *parent,
             .gain_db = opts->gain_db, .tail_seconds = 5.0,
             .mode = opts->binaural_mode, .filterbank = opts->rosella_filterbank,
             .ims_bands = opts->ims_bands, .dialnorm = opts->dialnorm, .playback = true,
+            .force_ajoc_mode = opts->force_ajoc_mode,
         };
         struct joc_ac4_error err = {0};
         atomic_store(&codec->joc_ac4_abort, false);

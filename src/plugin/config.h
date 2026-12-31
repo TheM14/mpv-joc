@@ -18,6 +18,7 @@ struct Config {
     std::string hrtf_file;          // empty: <plugin dir>\\HRTF\\binaural.<ext>
     // 1 = near, 2 = far, 3 = mid (the renderer's own default).
     int binaural_mode = 3;
+    bool force_ajoc_mode = false;
     bool dialnorm = false;
     double gain_db = 0.0;
     double tail_seconds = 5.0;

@@ -453,6 +453,7 @@ struct Plugin {
             static_cast<std::uint32_t>(config.rosella_filterbank);
         settings.hrtf_file = config.hrtf_file;
         settings.binaural_mode = static_cast<std::uint32_t>(config.binaural_mode);
+        settings.force_ajoc_mode = config.force_ajoc_mode;
         settings.dialnorm = config.dialnorm;
         settings.gain_db = config.gain_db;
         settings.tail_seconds = config.tail_seconds;

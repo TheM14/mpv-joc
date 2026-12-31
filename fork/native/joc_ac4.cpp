@@ -36,6 +36,7 @@ class ObjectSession {
     uint64_t start_ = 0, length_ = 0, next_ = 0;
     unsigned channels_ = 0;
     double gain_;
+    bool force_mode_ = false;
     bool drained_ = false;
     bool index_pending_;
     int index_error_ = 0;
@@ -55,6 +56,13 @@ class ObjectSession {
         } else {
             if (gain_ != 1.0)
                 for (auto &v : frame_.pcm_planar) v = static_cast<float>(v * gain_);
+            // Rosella falls back to the selected profile when there are no mode
+            // commands. Filter these on every frame, including seek pre-roll.
+            if (force_mode_ && frame_.metadata) {
+                for (auto &object : frame_.metadata->objects)
+                    for (auto &block : object.blocks)
+                        block.render.binaural_mode.reset();
+            }
             check(phones_ ? phones_->render_view(frame_.view(), block_)
                           : speakers_.render_view(frame_.view(), block_));
         }
@@ -83,6 +91,7 @@ public:
             if (opts.filterbank) options.filterbank = static_cast<rosella::Filterbank>(opts.filterbank);
             options.tail_seconds = opts.tail_seconds;
             check(rosella::create(options, phones_));
+            force_mode_ = opts.force_ajoc_mode;
             channels_ = 2;
         } else {
             speaker::Options options;
