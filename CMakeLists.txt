@@ -11,7 +11,8 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     fork/files/demux/demux_ims.c
     fork/files/audio/decode/ad_joc.c fork/files/audio/decode/ad_joc.h
     fork/files/audio/decode/joc_eac3.c fork/files/audio/decode/joc_eac3.h
-    fork/files/audio/decode/joc_bed.h fork/files/audio/decode/joc_ims.h)
+    fork/files/audio/decode/joc_bed.h fork/files/audio/decode/joc_ims.h
+    fork/files/audio/decode/joc_layout.h)
 find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
 set(DEKOPHONY_SOURCE "" CACHE PATH "Development checkout of Dekophony")
 option(JOC_ENABLE_IMS "Enable AC-4 IMS playback in the Windows plugin and native player" ON)
@@ -80,6 +81,7 @@ add_library(joc_mpv SHARED
     src/eac3_input.cpp
     src/container_scan.cpp
     fork/native/joc_bed.cpp
+    fork/native/joc_layout.cpp
     fork/files/audio/decode/joc_eac3.c
     src/log.cpp
     src/plugin/audio_source.cpp
@@ -101,7 +103,8 @@ else()
         COMMAND "${CMAKE_COMMAND}" -E rm -f "${CMAKE_BINARY_DIR}/sdk/$<CONFIG>/include/joc_ims.h" VERBATIM)
 endif()
 target_compile_features(joc_mpv PRIVATE cxx_std_20)
-target_include_directories(joc_mpv PRIVATE src fork/files "${mpv}/include" "${deko}/include")
+target_include_directories(joc_mpv PRIVATE src fork/files "${mpv}/include" "${deko}/include"
+    "${deko}/module/dolby_equal_power_speaker_renderer/include")
 target_compile_definitions(joc_mpv PRIVATE
     JOC_BED_STATIC
     NOMINMAX

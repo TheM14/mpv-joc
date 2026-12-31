@@ -22,8 +22,8 @@ if(AC4AJOC_SOURCE)
 endif()
 
 # mpv consumes a small C interface. Leave Dekophony's own module ABI intact.
-add_library(mpv_joc_eac3 SHARED joc_bed.cpp)
-target_link_libraries(mpv_joc_eac3 PRIVATE eac3_decoder)
+add_library(mpv_joc_eac3 SHARED joc_bed.cpp joc_layout.cpp)
+target_link_libraries(mpv_joc_eac3 PRIVATE eac3_decoder dekophony_equal_power)
 if(TARGET ac4ims)
     target_sources(mpv_joc_eac3 PRIVATE joc_ims.cpp)
     target_link_libraries(mpv_joc_eac3 PRIVATE ac4ims)

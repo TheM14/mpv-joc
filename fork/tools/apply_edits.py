@@ -245,7 +245,8 @@ def main():
 
     overlay = Path(__file__).resolve().parents[1] / "files"
     for rel in ("audio/decode/ad_joc.c", "audio/decode/ad_joc.h", "audio/decode/joc_eac3.c",
-                "audio/decode/joc_eac3.h", "audio/decode/joc_bed.h", "demux/demux_ims.c"):
+                "audio/decode/joc_eac3.h", "audio/decode/joc_bed.h", "audio/decode/joc_layout.h",
+                "demux/demux_ims.c"):
         if (Path(root) / rel).exists():
             tree.read(rel)
         tree.put(rel, (overlay / rel).read_text(encoding="utf-8"))
