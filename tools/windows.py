@@ -26,6 +26,35 @@ def require(condition, message):
         raise RuntimeError(message)
 
 
+def check_speaker_maps(runtime, adapter):
+    class SpeakerMap(ctypes.Structure):
+        _fields_ = [('mpv', ctypes.c_char * 64), ('mask', ctypes.c_uint64),
+                    ('order', ctypes.c_uint8 * 16)]
+
+    renderer = ctypes.CDLL(str(runtime / 'dekophony_equal_power.dll'))
+    names = ctypes.POINTER(ctypes.c_char_p)()
+    query = renderer.dekophony_equal_power_layout
+    query.argtypes = [ctypes.c_char_p, ctypes.POINTER(type(names))]
+    query.restype = ctypes.c_uint
+    translate = adapter.joc_map_speakers
+    translate.argtypes = [ctypes.c_char_p, ctypes.POINTER(SpeakerMap)]
+    translate.restype = ctypes.c_uint
+    # Compare against the actual interleaved order, not the scene's geometry.
+    speakers = dict(zip(b'L R C LFE Lrs Rrs Ls Rs Ltf Rtf Ltr Rtr Lw Rw Ltm Rtm'.split(),
+                        b'fl fr fc lfe bl br sl sr tfl tfr tbl tbr wl wr tsl tsr'.split(), strict=True))
+    bits = dict(zip(speakers, [0, 1, 2, 3, 4, 5, 9, 10, 12, 14, 15, 17, 31, 32, 36, 37], strict=True))
+    for layout in b'2.0 3.1 4.0 5.1 6.0 7.1 5.1.2 5.1.4 7.1.2 7.1.4 9.1.4 9.1.6'.split():
+        n = query(layout, ctypes.byref(names))
+        mapped = SpeakerMap()
+        require(n and translate(layout, ctypes.byref(mapped)) == n, f'Missing layout {layout!r}')
+        positions = [bits[s] for s in names[:n]]
+        require(mapped.mpv == b'-'.join(speakers[s] for s in names[:n]) and
+                mapped.mask == sum(1 << b for b in positions) and
+                mapped.order[:n] == sorted(range(n), key=positions.__getitem__),
+                f'Incorrect speaker mapping for {layout!r}')
+    print('Verified native and masked speaker order against Dekophony')
+
+
 def verify_sdk(root, config, paths, info):
     runtime = root / config
     sdk = root / 'sdk' / config
@@ -49,9 +78,10 @@ def verify_sdk(root, config, paths, info):
     getattr(core, 'dekophony_parse_eac3_frame')
     plugin = runtime / 'joc_mpv.dll'
     getattr(ctypes.CDLL(str(plugin)), 'mpv_open_cplugin')
+    adapter = ctypes.CDLL(str(runtime / 'mpv_joc_eac3.dll'))
+    check_speaker_maps(runtime, adapter)
     if 'ac4ims' in info:
         require((sdk / 'include/joc_ims.h').is_file(), 'Missing IMS header in the native SDK')
-        adapter = ctypes.CDLL(str(runtime / 'mpv_joc_eac3.dll'))
         for name in ('open', 'count', 'read', 'close'):
             getattr(adapter, 'joc_ims_' + name)
     info['runtime'] = dict(version=version, abi=abi, configuration=config)

@@ -17,10 +17,10 @@ SDK = DEKO | {'libmpv_joc_eac3.so'}
 REQUIRED = SDK | {'lib' + lib + '.so' for lib in (
     'mpv', 'player', 'avcodec', 'avdevice', 'avfilter', 'avformat', 'avutil',
     'swresample', 'swscale', 'c++_shared')}
-IMS_API = {'joc_ims_open', 'joc_ims_read', 'joc_ims_count', 'joc_ims_close'}
+ADAPTER_API = {'joc_ims_open', 'joc_ims_read', 'joc_ims_count', 'joc_ims_close', 'joc_map_speakers'}
 
 
-def verify_ims(readelf, path, *, imports):
+def verify_adapter(readelf, path, *, imports):
     # Check the dynamic symbols, which survive Gradle stripping the APK libraries.
     table = subprocess.check_output([readelf, '--dyn-syms', '--wide', path], text=True)
     names = set()
@@ -28,10 +28,10 @@ def verify_ims(readelf, path, *, imports):
         fields = line.split()
         if len(fields) >= 8 and fields[4] == 'GLOBAL' and (fields[6] == 'UND') == imports:
             names.add(fields[7])
-    missing = IMS_API - names
+    missing = ADAPTER_API - names
     if missing:
         kind = 'imports' if imports else 'exports'
-        raise ValueError(f'{path.name} missing IMS {kind}: {sorted(missing)}')
+        raise ValueError(f'{path.name} missing adapter {kind}: {sorted(missing)}')
 
 
 def validate(ndk, folder, core_only=False):
@@ -58,10 +58,10 @@ def validate(ndk, folder, core_only=False):
     if not core_only and (not {core, 'libmpv_joc_eac3.so'} <= graph['libmpv.so'] or
                           'libmpv.so' not in graph['libplayer.so']):
         raise ValueError('Incomplete player -> mpv -> Dekophony linkage')
-    verify_ims(readelf, files['libmpv_joc_eac3.so'], imports=False)
+    verify_adapter(readelf, files['libmpv_joc_eac3.so'], imports=False)
     if not core_only:
-        verify_ims(readelf, files['libmpv.so'], imports=True)
-        print('Verified libmpv -> AC-4 IMS decoder linkage')
+        verify_adapter(readelf, files['libmpv.so'], imports=True)
+        print('Verified libmpv speaker map and AC-4 IMS linkage')
     print(f'Validated {len(files)} arm64-v8a libraries in {folder}')
     return files
 
