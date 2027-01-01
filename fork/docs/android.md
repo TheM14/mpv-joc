@@ -2,20 +2,23 @@
 
 [English](android.en.md) · [项目首页](../../README.md) · [原生解码器](../README.md) · [配置示例](../mpv.conf.example) · [本地构建](#在-linux-上构建)
 
-**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`，通过 `libmpv_joc_eac3.so` 调用 Dekophony 原生解码器。CI 负责 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。
+**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`，通过 `libmpv_joc_eac3.so` 调用 Dekophony 原生解码器。CI 负责 arm64 交叉编译、JNI 链接、APK 打包和签名校验。
 
 ## 选择安装包
 
-在 [Android 构建](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) 中打开成功的运行，从 **Artifacts** 下载所需文件。
+日常安装请打开[签名构建](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml)，在成功运行的 **Artifacts** 中下载 `mpv-joc-android-apk`。推送到 `main` 时自动构建，也可以手动运行。
+
+需要调试时，请在 [Debug 工作流](https://github.com/TheM14/mpv-joc/actions/workflows/build-android-debug.yml)中点击 **Run workflow**。该工作流只接受手动触发，不使用仓库的签名密钥。
 
 | 产物 | 用途 |
 |:---|:---|
-| `mpv-joc-android-apk-debug` | 解压后安装 `allstorage` 调试 APK。 |
+| `mpv-joc-android-apk` | 固定签名的 `allstorage` Release APK，供安装和更新。 |
+| `mpv-joc-android-apk-debug` | 使用 Gradle 调试签名的 `allstorage` APK。 |
 | `mpv-ad-joc-android-arm64-v8a` | 完整的原生库，供开发者检查或集成。 |
 
 安装 APK 需要 **Android 11（API 30）或更高版本**和 **`arm64-v8a`** 设备。文件名中的 `universal` 只涵盖本次构建的架构，目前仅有 arm64。原生库的目标为 API 23。
 
-`allstorage` 变体声明了[所有文件访问权限](https://developer.android.com/training/data-storage/manage-all-files)。请在测试环境中按需授权。应用使用上游包名 `is.xyz.mpv` 和 [Gradle 调试签名](https://developer.android.com/studio/publish/app-signing)。不同构建的证书可能不同，已有的 mpv-android 也可能与该包冲突。遇到签名冲突时请先保留现有配置和应用数据，改用独立测试设备。
+`allstorage` 变体声明了[所有文件访问权限](https://developer.android.com/training/data-storage/manage-all-files)，请按需授权。两种 APK 均使用上游包名 `is.xyz.mpv`。Android 要求更新包的[签名](https://developer.android.com/studio/publish/app-signing)与已安装版本兼容。Debug 与 Release 的证书通常不同，不同次 Debug 构建的证书也可能不同。若安装时提示签名冲突，请先备份配置和应用数据。
 
 ## 首次播放
 
@@ -58,15 +61,29 @@ adb logcat mpv:V "*:S"
 
 ## 在 Linux 上构建
 
-按 [CI 的环境准备步骤](../../.github/workflows/build-android.yml) 安装宿主工具、JDK 17 和锁定版本的 Meson。使用 Python 3.12 虚拟环境，将 `ANDROID_HOME` 指向已接受所需许可且包含 `cmdline-tools/latest/bin/sdkmanager` 的 SDK。请从新的工作目录开始，脚本会在仓库内创建 `build/arm64/`。在仓库根目录依次执行。
+按 [CI 的环境准备步骤](../../.github/actions/android-build/action.yml) 安装宿主工具、JDK 17 和锁定版本的 Meson。使用 Python 3.12 虚拟环境，将 `ANDROID_HOME` 指向已接受所需许可且包含 `cmdline-tools/latest/bin/sdkmanager` 的 SDK。请从新的工作目录开始，脚本会在仓库内创建 `build/arm64/`。在仓库根目录依次执行。
 
 ```sh
 bash fork/tools/android.sh prepare
 bash fork/tools/android.sh dependencies
-bash fork/tools/android.sh build
+bash fork/tools/android.sh build debug
 ```
 
 - `prepare` 校验[锁定的源码](../../deps.lock.json)，在构建副本中应用补丁，并准备 SDK 36、Build Tools 36.0.0 和 NDK r30。`dependencies` 获取并构建原生依赖。CI 只缓存安装 mpv 与 Dekophony 之前的依赖目录。
-- `build` 将 A-JOC 解码器、扬声器和双耳渲染器、AC-4-IMS-Deko 静态链接到 `libmpv_joc_eac3.so`，构建 Dekophony、libmpv 和 JNI，执行 `assembleAllstorageDebug` 与 `apksigner verify`。打包前后均核对适配库导出和 `libmpv.so` 引入的 AC-4 接口。
+- `build debug` 构建 Dekophony、libmpv 和 JNI，再执行 `assembleAllstorageDebug`。省略 `debug` 时本地构建也使用这个变体。
+- `build release` 使用 `assembleAllstorageRelease` 生成未签名的 APK。签名工作流随后单独执行 `bash fork/tools/android.sh sign`。两个工作流都使用 `apksigner verify` 校验签名。
 - [原生库检查](../../tools/check_android.py)在打包前和 APK 内各执行一次，核对 AArch64 架构、18 个库及其依赖关系。包括 `libplayer.so`、`libmpv.so`、`libmpv_joc_eac3.so`、七个 FFmpeg 库、七个 Dekophony 库和 `libc++_shared.so`。
 - 输出位于 `build/arm64/artifacts/native/` 和 `build/arm64/artifacts/apk/`，两处分别包含 `build-info.json`。分发前请阅读[第三方声明](../../THIRD_PARTY_NOTICES.md)。
+
+### 配置固定签名
+
+在仓库的 **Settings → Secrets and variables → Actions** 中设置以下四个 Secrets。更新已有安装包时，沿用原来的密钥和别名。
+
+| 名称 | 内容 |
+|:---|:---|
+| `ANDROID_KEYSTORE_BASE64` | PKCS#12 密钥库的 Base64 编码 |
+| `ANDROID_KEYSTORE_PASSWORD` | 密钥库密码 |
+| `ANDROID_KEY_ALIAS` | 签名密钥别名 |
+| `ANDROID_KEY_PASSWORD` | 签名密钥密码 |
+
+只有签名步骤接收这四项配置。缺少配置或签名失败时，工作流停止，临时密钥库随步骤结束清理。构建产物仅上传到 Actions。

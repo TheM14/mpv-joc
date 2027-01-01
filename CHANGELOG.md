@@ -36,4 +36,4 @@
 - 默认构建静态链接 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2)。可在 Windows 运行上游模块测试，并用 [A-JOC 对照工具](tools/verify_ajoc.py) 比较两条播放路径的 PCM。
 - [依赖锁文件](deps.lock.json)分别固定 mpv v0.42.0、Dekophony、mpv-android 和关键构建依赖。mpv 补丁在隔离副本中应用，单独检查最新上游的兼容性。
 - Windows CI 构建插件、mpv 和 libmpv，并检查运行依赖和回退播放。新增[完整 PCM 对照工具](tools/verify_parity.ps1)。
-- Android CI 生成 arm64 原生库和 `allstorage` 调试 APK，验证签名和包内依赖。调试构建无需正式签名密钥。
+- Android CI 恢复使用仓库固定密钥签名的 `mpv-joc-android-apk`。推送到 `main` 或手动运行时生成签名包。`mpv-joc-android-apk-debug` 改由独立工作流手动构建。

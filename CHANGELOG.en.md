@@ -36,4 +36,4 @@
 - Default builds link [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) statically. Run the upstream module tests on Windows and use the [A-JOC comparison tool](tools/verify_ajoc.py) to compare PCM from both playback paths.
 - The [dependency lock](deps.lock.json) pins mpv v0.42.0, Dekophony, mpv-android and key build dependencies separately. Builds patch a private copy of mpv and check compatibility with upstream HEAD separately.
 - Windows CI builds the plugin, mpv and libmpv and checks runtime dependencies and fallback playback. A new [comparison tool](tools/verify_parity.ps1) checks complete PCM recordings.
-- Android CI produces arm64 libraries and an `allstorage` debug APK, then checks the signature and bundled dependencies. Debug builds need no release signing key.
+- Android CI again signs `mpv-joc-android-apk` with the repository key on pushes to `main` and manual runs. A separate manual workflow builds `mpv-joc-android-apk-debug`.

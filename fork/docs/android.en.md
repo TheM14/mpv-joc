@@ -2,20 +2,23 @@
 
 [简体中文](android.md) · [Project overview](../../README.en.md) · [Native decoder](../README.en.md) · [Example configuration](../mpv.conf.example) · [Local build](#build-on-linux)
 
-**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. It calls Dekophony’s native decoder through `libmpv_joc_eac3.so`. CI handles arm64 cross-compilation, JNI linking, debug APK packaging and signature checks.
+**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. It calls Dekophony’s native decoder through `libmpv_joc_eac3.so`. CI handles arm64 cross-compilation, JNI linking, APK packaging and signature checks.
 
 ## Choose a download
 
-Open a successful [Android build](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) and choose a download under **Artifacts**.
+For installation and updates, open a successful [signed build](https://github.com/TheM14/mpv-joc/actions/workflows/build-android.yml) and download `mpv-joc-android-apk` from **Artifacts**. The workflow runs on pushes to `main` and on manual dispatch.
+
+For debugging, open the [Debug workflow](https://github.com/TheM14/mpv-joc/actions/workflows/build-android-debug.yml) and select **Run workflow**. It runs only on manual dispatch and has no access to the repository signing key.
 
 | Artifact | Intended use |
 |:---|:---|
-| `mpv-joc-android-apk-debug` | Extract and install the `allstorage` debug APK. |
+| `mpv-joc-android-apk` | `allstorage` release APK signed with the repository key for installation and updates. |
+| `mpv-joc-android-apk-debug` | `allstorage` APK signed with the Gradle debug key. |
 | `mpv-ad-joc-android-arm64-v8a` | Native libraries for inspection or integration. |
 
 The APK requires **Android 11 (API 30) or newer** and an **`arm64-v8a`** device. The `universal` file covers the architectures built in this run, currently arm64 only. The native libraries target API 23.
 
-The `allstorage` variant declares [all files access](https://developer.android.com/training/data-storage/manage-all-files). Grant access as needed in a test environment. The APK retains the upstream package name `is.xyz.mpv` and uses [Gradle debug signing](https://developer.android.com/studio/publish/app-signing). Certificates can differ between builds, and an installed copy of mpv-android may conflict. If the signatures differ, preserve your configuration and app data and use a separate test device.
+The `allstorage` variant declares [all files access](https://developer.android.com/training/data-storage/manage-all-files). Grant access as needed. Both APKs use the upstream package name `is.xyz.mpv`. Android requires a compatible [signature](https://developer.android.com/studio/publish/app-signing) for updates. Debug and release certificates typically differ, and debug certificates can change between runs. Back up your configuration and app data before resolving a signature conflict.
 
 ## First playback
 
@@ -58,15 +61,29 @@ For the selected E-AC-3 track, look for `Opening decoder joc`, `renderer:` and a
 
 ## Build on Linux
 
-Follow the [CI setup steps](../../.github/workflows/build-android.yml) for host tools, JDK 17 and the locked Meson version. Activate a Python 3.12 virtual environment. Set `ANDROID_HOME` to an SDK with the required licenses accepted and `cmdline-tools/latest/bin/sdkmanager` installed. Start with a fresh checkout so the scripts can create `build/arm64/`. Run these commands from the repository root in order.
+Follow the [CI setup steps](../../.github/actions/android-build/action.yml) for host tools, JDK 17 and the locked Meson version. Activate a Python 3.12 virtual environment. Set `ANDROID_HOME` to an SDK with the required licenses accepted and `cmdline-tools/latest/bin/sdkmanager` installed. Start with a fresh checkout so the scripts can create `build/arm64/`. Run these commands from the repository root in order.
 
 ```sh
 bash fork/tools/android.sh prepare
 bash fork/tools/android.sh dependencies
-bash fork/tools/android.sh build
+bash fork/tools/android.sh build debug
 ```
 
 - `prepare` verifies the [locked sources](../../deps.lock.json), patches a private build copy and prepares SDK 36, Build Tools 36.0.0 and NDK r30. `dependencies` fetches and builds native dependencies. CI caches the dependency directory before installing mpv or Dekophony.
-- `build` links the A-JOC decoder, speaker and binaural renderers and AC-4-IMS-Deko statically into `libmpv_joc_eac3.so`. It builds Dekophony, libmpv and JNI, runs `assembleAllstorageDebug` and checks the signature with `apksigner verify`. Checks before and after packaging verify that the adapter exports the AC-4 functions and `libmpv.so` imports them.
+- `build debug` builds Dekophony, libmpv and JNI, then runs `assembleAllstorageDebug`. This is also the default for a local build without a variant argument.
+- `build release` runs `assembleAllstorageRelease` to produce an unsigned APK. The signed workflow then runs `bash fork/tools/android.sh sign` in a separate step. Both workflows check the APK with `apksigner verify`.
 - The [native library check](../../tools/check_android.py) runs before packaging and again inside the APK. It checks AArch64 architecture, the expected 18 libraries and their dependencies. These include `libplayer.so`, `libmpv.so`, `libmpv_joc_eac3.so`, seven FFmpeg libraries, seven Dekophony libraries and `libc++_shared.so`.
 - Outputs are in `build/arm64/artifacts/native/` and `build/arm64/artifacts/apk/`. Each includes `build-info.json`. Review [third-party notices](../../THIRD_PARTY_NOTICES.md) before redistribution.
+
+### Configure release signing
+
+Set these four repository secrets under **Settings → Secrets and variables → Actions**. Keep the existing key and alias when updating an installed build.
+
+| Name | Value |
+|:---|:---|
+| `ANDROID_KEYSTORE_BASE64` | Base64-encoded PKCS#12 keystore |
+| `ANDROID_KEYSTORE_PASSWORD` | Keystore password |
+| `ANDROID_KEY_ALIAS` | Signing key alias |
+| `ANDROID_KEY_PASSWORD` | Signing key password |
+
+Only the signing step receives these values. The workflow fails if a secret is missing or signing fails. It removes the temporary keystore when the step ends and uploads build artifacts to Actions only.
