@@ -8,13 +8,21 @@ scripts=$android/buildscripts
 prefix=$scripts/prefix/arm64
 abi=arm64-v8a
 
-if [[ $1 == prepare ]]; then
+if [[ ${1:-} == prepare ]]; then
     python -I "$root/tools/deps.py" "$work" --android
 fi
 source "$scripts/include/depinfo.sh"
 ndk=$scripts/sdk/android-ndk-$v_ndk
+build_tools=$ANDROID_HOME/build-tools/$v_sdk_build_tools
 export GIT_CEILING_DIRECTORIES="$scripts/deps"
-case $1 in
+
+stage_apk() {
+    [[ $# == 1 && -f $1 ]] || { echo "Expected one universal APK" >&2; exit 1; }
+    "$build_tools/apksigner" verify "$1"
+    python -I "$root/tools/check_android.py" "$ndk" "$1" --stage "$work/artifacts/apk"
+}
+
+case ${1:-} in
     prepare)
         # Use the hosted runner's SDK and pre-accepted Android licenses.
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
@@ -32,6 +40,12 @@ case $1 in
         ./buildall.sh --arch arm64 --only-deps mpv
         ;;
     build)
+        # Keep the local build command usable without signing credentials.
+        case ${2-debug} in
+            release) task=assembleAllstorageRelease ;;
+            debug) task=assembleAllstorageDebug ;;
+            *) echo "Expected release or debug" >&2; exit 2 ;;
+        esac
         deko=$(jq -er .dekophony "$work/paths.json")
         ac4ims=$(jq -er .ac4ims "$work/paths.json")
         ac4ajoc=$(jq -er .ac4ajoc "$work/paths.json")
@@ -58,13 +72,36 @@ case $1 in
         cp "${runtime[@]}" "$libs/"
         cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" "$libs/"
         python -I "$root/tools/check_android.py" "$ndk" "$libs" --stage "$work/artifacts/native"
-        ./gradlew --no-daemon --stacktrace assembleAllstorageDebug
-        shopt -s nullglob
-        apks=(app/build/outputs/apk/allstorage/debug/*universal*debug.apk)
-        [[ ${#apks[@]} == 1 ]] || { echo "Expected one universal debug APK" >&2; exit 1; }
-        apk=${apks[0]}
-        "$ANDROID_HOME/build-tools/$v_sdk_build_tools/apksigner" verify "$apk"
-        python -I "$root/tools/check_android.py" "$ndk" "$apk" --stage "$work/artifacts/apk"
+        ./gradlew --no-daemon --stacktrace "$task"
+        if [[ $task == assembleAllstorageDebug ]]; then
+            shopt -s nullglob
+            stage_apk app/build/outputs/apk/allstorage/debug/*universal*debug.apk
+        fi
         ;;
-    *) echo "Usage: bash fork/tools/android.sh prepare|dependencies|build" >&2; exit 2 ;;
+    sign)
+        # CI provides the repository secrets only for this step, after Gradle exits.
+        : "${ANDROID_KEYSTORE_BASE64:?Missing Android signing keystore}"
+        : "${ANDROID_KEYSTORE_PASSWORD:?Missing keystore password}"
+        : "${ANDROID_KEY_ALIAS:?Missing signing alias}"
+        : "${ANDROID_KEY_PASSWORD:?Missing signing key password}"
+        shopt -s nullglob
+        apks=("$android"/app/build/outputs/apk/allstorage/release/*universal*release-unsigned.apk)
+        [[ ${#apks[@]} == 1 ]] || { echo "Expected one unsigned universal release APK" >&2; exit 1; }
+        unsigned=${apks[0]}
+        signed=${unsigned%-unsigned.apk}.apk
+        (
+            umask 077
+            keystore=$(mktemp "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/mpv-joc.XXXXXXXX")
+            trap 'rm -f -- "$keystore"' EXIT
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+            unset ANDROID_KEYSTORE_BASE64
+            "$build_tools/apksigner" sign --ks "$keystore" --ks-type PKCS12 \
+                --debuggable-apk-permitted false \
+                --ks-key-alias "$ANDROID_KEY_ALIAS" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+                --key-pass env:ANDROID_KEY_PASSWORD --out "$signed" "$unsigned"
+        )
+        unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD
+        stage_apk "$signed"
+        ;;
+    *) echo "Usage: bash fork/tools/android.sh prepare|dependencies|build [debug|release]|sign" >&2; exit 2 ;;
 esac
