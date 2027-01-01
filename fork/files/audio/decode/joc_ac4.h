@@ -9,7 +9,10 @@ extern "C" {
 #endif
 
 struct joc_ac4;
-struct joc_ac4_error { char message[512]; };
+struct joc_ac4_error {
+    char message[512];
+    bool ims_packet; /* IMS rejected a packet, possibly missing pre-roll */
+};
 struct joc_ac4_options {
     const char *profile; /* UTF-8 headphone model, NULL for speakers or IMS stereo */
     const char *layout;
@@ -30,13 +33,18 @@ struct joc_ac4_info {
     struct joc_speaker_map speakers; /* populated for speaker rendering */
 };
 
-/* A null path selects A-JOC packet input. mpv owns the network stream. */
+/* Local file with a directly readable UTF-8 path. */
 JOC_BED_API struct joc_ac4 *joc_ac4_open(const char *path, const struct joc_ac4_options *options,
                                          struct joc_ac4_info *info, struct joc_ac4_error *error);
+/* Probe and consume the first raw_ac4_frame. mpv owns the stream. */
+JOC_BED_API struct joc_ac4 *joc_ac4_open_packets(const uint8_t *data, size_t size,
+                                                 const struct joc_ac4_options *options,
+                                                 struct joc_ac4_info *info,
+                                                 struct joc_ac4_error *error);
 JOC_BED_API void joc_ac4_close(struct joc_ac4 *session);
 
-/* Feed one raw_ac4_frame, or NULL at EOF. Set restart on the first packet
- * after open or seek. Drain available PCM before supplying another packet. */
+/* Feed another raw_ac4_frame, or NULL at EOF. Set restart on the first packet
+ * after a seek. Drain available PCM before supplying another packet. */
 JOC_BED_API bool joc_ac4_feed(struct joc_ac4 *session, const uint8_t *data, size_t size,
                              bool restart, struct joc_ac4_error *error);
 

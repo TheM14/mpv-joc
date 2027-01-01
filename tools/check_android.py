@@ -17,7 +17,7 @@ SDK = DEKO | {'libmpv_joc_eac3.so'}
 REQUIRED = SDK | {'lib' + lib + '.so' for lib in (
     'mpv', 'player', 'avcodec', 'avdevice', 'avfilter', 'avformat', 'avutil',
     'swresample', 'swscale', 'c++_shared')}
-ADAPTER_API = {'joc_ac4_open', 'joc_ac4_feed', 'joc_ac4_read', 'joc_ac4_indexed',
+ADAPTER_API = {'joc_ac4_open', 'joc_ac4_open_packets', 'joc_ac4_feed', 'joc_ac4_read', 'joc_ac4_indexed',
                'joc_ac4_close', 'joc_map_speakers'}
 
 
@@ -31,7 +31,7 @@ def verify_adapter(readelf, path, *, imports):
             names.add(fields[7])
     required = ADAPTER_API
     if not imports:
-        required = required | {'joc_ims_open', 'joc_ims_read', 'joc_ims_count', 'joc_ims_close'}
+        required = required | {'joc_ims_open', 'joc_ims_feed', 'joc_ims_read', 'joc_ims_count', 'joc_ims_close'}
     missing = required - names
     if missing:
         kind = 'imports' if imports else 'exports'

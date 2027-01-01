@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 namespace {
@@ -29,31 +30,58 @@ ac4ims::FileOptions options(const char *profile, int bands) {
 } // namespace
 
 struct joc_ims {
-    ac4ims::FileDecoder decoder;
+    std::optional<ac4ims::FileDecoder> file;
+    std::optional<ac4ims::Decoder> stream;
     double gain;
-    // A view is valid until FileDecoder::read or seek. Keep the unused part
-    // when mpv requests a block that ends inside a decoded frame.
+    size_t skip = 0;
+    // Both decoders lend us the block until the next decode, seek or reset.
     std::span<const ac4ims::Sample> pending;
 
     joc_ims(const char *path, const char *profile, double gain_db, int bands)
-        : decoder(utf8_path(path), options(profile, bands)),
-          gain(std::pow(10.0, gain_db / 20.0)) {
-        refill(); // Reject unsupported streams before switching tracks.
+        : gain(std::pow(10.0, gain_db / 20.0)) {
+        if (path) {
+            file.emplace(utf8_path(path), options(profile, bands));
+            refill(); // Reject unsupported files before switching tracks.
+        } else {
+            stream.emplace(options(profile, bands));
+            skip = stream->delay_samples();
+        }
     }
 
     void refill() {
-        const auto view = decoder.read();
+        const auto view = file->read();
         pending = view.stereo.empty() ? view.binaural : view.stereo;
         if (pending.empty()) throw std::runtime_error("unexpected end of AC-4 audio");
     }
 
-    int read(uint64_t offset, float *out, int frames) {
-        if (offset >= decoder.sample_count() || frames <= 0) return 0;
-        if (offset != decoder.position() - pending.size()) {
+    void feed(const uint8_t *data, size_t size, bool restart) {
+        if (!stream) throw std::runtime_error("expected IMS packet input");
+        if (restart) {
             pending = {};
-            decoder.seek(offset);
+            stream->reset();
+            skip = stream->delay_samples();
         }
-        const auto want = std::min<uint64_t>(frames, decoder.sample_count() - offset);
+        if (!pending.empty()) throw std::runtime_error("unread IMS audio");
+        // FileDecoder handles delay internally. For packets, discard the
+        // initial delay once and recover the same number of samples at EOF.
+        const auto view = data ? stream->decode_view({data, size}) : stream->drain_view();
+        pending = view.stereo.empty() ? view.binaural : view.stereo;
+        const auto drop = std::min(skip, pending.size());
+        pending = pending.subspan(drop);
+        skip -= drop;
+    }
+
+    int read(uint64_t offset, float *out, int frames) {
+        if (frames <= 0) return 0;
+        size_t want = std::min<size_t>(frames, pending.size());
+        if (file) {
+            if (offset >= file->sample_count()) return 0;
+            if (offset != file->position() - pending.size()) {
+                pending = {};
+                file->seek(offset);
+            }
+            want = std::min<uint64_t>(frames, file->sample_count() - offset);
+        }
         size_t done = 0;
         while (done < want) {
             if (pending.empty()) refill();
@@ -86,7 +114,19 @@ joc_ims *joc_ims_open(const char *path, const char *profile, double gain_db, int
 }
 
 void joc_ims_close(joc_ims *ims) { delete ims; }
-uint64_t joc_ims_count(const joc_ims *ims) { return ims->decoder.sample_count(); }
+uint64_t joc_ims_count(const joc_ims *ims) { return ims->file ? ims->file->sample_count() : 0; }
+
+bool joc_ims_feed(joc_ims *ims, const uint8_t *data, size_t size, bool restart, joc_ims_error *error) {
+    try {
+        ims->feed(data, size, restart);
+        return true;
+    } catch (const std::exception &e) {
+        report(error, e.what());
+    } catch (...) {
+        report(error, "AC-4 IMS packet decode failed");
+    }
+    return false;
+}
 
 int joc_ims_read(joc_ims *ims, uint64_t offset, float *out, int frames, joc_ims_error *error) {
     try {

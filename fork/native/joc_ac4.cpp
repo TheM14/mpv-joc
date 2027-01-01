@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <vector>
 
@@ -105,10 +106,13 @@ public:
     explicit ObjectSession(const joc_ac4_options &opts)
         : gain_(std::pow(10.0, opts.gain_db / 20.0)), index_pending_(opts.playback) {}
 
-    Status open(const char *path, bool dialnorm) {
+    Status open(const char *path, std::span<const uint8_t> first, bool dialnorm) {
         decode_options_.target_level = dialnorm ? -31 : 0;
         packets_ = !path;
-        if (packets_) return decoder_.open_stream(decode_options_);
+        if (packets_) {
+            check(decoder_.open_stream(decode_options_));
+            return decoder_.push_packet(first);
+        }
         ac4::DecodeRequest request;
         request.path = path;
         request.options = decode_options_;
@@ -251,29 +255,32 @@ struct joc_ac4 {
 #endif
 };
 
-joc_ac4 *joc_ac4_open(const char *path, const joc_ac4_options *options,
-                       joc_ac4_info *info, joc_ac4_error *error) {
+static joc_ac4 *open_session(const char *path, std::span<const uint8_t> first,
+                             const joc_ac4_options *options, joc_ac4_info *info,
+                             joc_ac4_error *error) {
     try {
         auto session = std::make_unique<joc_ac4>();
         *info = {};
-        // Only files can be probed for IMS. A-JOC packet mode is validated
-        // when the demuxer supplies the first frame.
+        // open_stream alone accepts any input. Probe before selecting the
+        // speaker map or loading a renderer, then keep the accepted decoder.
         session->objects = std::make_unique<ObjectSession>(*options);
-        const auto status = session->objects->open(path, options->dialnorm);
+        const auto status = session->objects->open(path, first, options->dialnorm);
         if (status.ok()) {
             session->objects->configure(*options, *info);
             return session.release();
         }
 #ifdef JOC_HAS_IMS
-        if (!path) check(status);
         session->objects.reset();
         joc_ims_error ims_error{};
         session->ims.reset(joc_ims_open(path, options->profile, options->gain_db,
                                         options->ims_bands, &ims_error));
         if (session->ims) {
-            info->channels = 2;
-            info->samples = joc_ims_count(session->ims.get());
-            return session.release();
+            if (path || joc_ims_feed(session->ims.get(), first.data(), first.size(), false, &ims_error)) {
+                info->channels = 2;
+                info->samples = joc_ims_count(session->ims.get());
+                return session.release();
+            }
+            if (error) error->ims_packet = true;
         }
         if (error) std::snprintf(error->message, sizeof(error->message), "A-JOC: %s; IMS: %s",
                                  status.message().c_str(), ims_error.message);
@@ -288,12 +295,40 @@ joc_ac4 *joc_ac4_open(const char *path, const joc_ac4_options *options,
     return nullptr;
 }
 
+joc_ac4 *joc_ac4_open(const char *path, const joc_ac4_options *options,
+                       joc_ac4_info *info, joc_ac4_error *error) {
+    if (!path) {
+        report(error, "missing AC-4 file path");
+        return nullptr;
+    }
+    return open_session(path, {}, options, info, error);
+}
+
+joc_ac4 *joc_ac4_open_packets(const uint8_t *data, size_t size, const joc_ac4_options *options,
+                               joc_ac4_info *info, joc_ac4_error *error) {
+    if (!data || !size) {
+        report(error, "missing first AC-4 packet");
+        return nullptr;
+    }
+    return open_session(nullptr, {data, size}, options, info, error);
+}
+
 void joc_ac4_close(joc_ac4 *session) { delete session; }
 
 bool joc_ac4_feed(joc_ac4 *session, const uint8_t *data, size_t size,
                   bool restart, joc_ac4_error *error) {
     try {
-        if (!session->objects) throw std::runtime_error("expected A-JOC session");
+#ifdef JOC_HAS_IMS
+        if (session->ims) {
+            joc_ims_error detail{};
+            bool ok = joc_ims_feed(session->ims.get(), data, size, restart, &detail);
+            if (!ok) {
+                report(error, detail.message);
+                if (error) error->ims_packet = true;
+            }
+            return ok;
+        }
+#endif
         session->objects->feed(data, size, restart);
         return true;
     } catch (const std::exception &e) {
