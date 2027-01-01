@@ -3,7 +3,6 @@ name: build-android
 on:
   push:
     branches: [main]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,37 +16,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      - uses: ./.github/actions/android-build
         with:
-          distribution: temurin
-          java-version: '17'
-      - name: Install host tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y autoconf automake libtool pkg-config ninja-build gperf nasm yasm \
-            python3-venv cmake gettext autopoint unzip xz-utils bzip2
-          python3 -m venv build/venv
-          build/venv/bin/python -m pip install "meson==$(jq -r .android.meson deps.lock.json)"
-          echo "$PWD/build/venv/bin" >> "$GITHUB_PATH"
-      - name: Prepare verified sources, SDK and NDK
-        run: bash fork/tools/android.sh prepare
-      - name: Restore arm64 dependency prefix
-        id: native
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/arm64/android/buildscripts/prefix/arm64
-          key: android-arm64-api23-${{ hashFiles('deps.lock.json', 'tools/deps.py', 'fork/tools/android.sh', '.github/workflows/build-android.yml') }}
-      - name: Build pinned dependencies
-        if: steps.native.outputs.cache-hit != 'true'
-        run: bash fork/tools/android.sh dependencies
-      - name: Cache dependencies before installing Dekophony and mpv
-        if: steps.native.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: build/arm64/android/buildscripts/prefix/arm64
-          key: ${{ steps.native.outputs.cache-primary-key }}
-      - name: Build Dekophony, libmpv, JNI and the allstorage debug APK
-        run: bash fork/tools/android.sh build
+          variant: release
+      - name: Sign the allstorage release APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash fork/tools/android.sh sign
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mpv-ad-joc-android-arm64-v8a
@@ -55,6 +33,6 @@ jobs:
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mpv-joc-android-apk-debug
+          name: mpv-joc-android-apk
           path: build/arm64/artifacts/apk/
           if-no-files-found: error

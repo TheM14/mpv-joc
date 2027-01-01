@@ -1,0 +1,46 @@
+name: Build Android arm64
+description: Build the pinned runtime and assemble the allstorage APK without release credentials.
+inputs:
+  variant:
+    description: Android build type (release or debug)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Install host tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y autoconf automake libtool pkg-config ninja-build gperf nasm yasm \
+          python3-venv cmake gettext autopoint unzip xz-utils bzip2
+        python3 -m venv build/venv
+        build/venv/bin/python -m pip install "meson==$(jq -r .android.meson deps.lock.json)"
+        echo "$PWD/build/venv/bin" >> "$GITHUB_PATH"
+    - name: Prepare verified sources, SDK and NDK
+      shell: bash
+      run: bash fork/tools/android.sh prepare
+    - name: Restore arm64 dependency prefix
+      id: native
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/arm64/android/buildscripts/prefix/arm64
+        key: android-arm64-api23-${{ hashFiles('deps.lock.json', 'tools/deps.py', 'fork/tools/android.sh', '.github/actions/android-build/action.yml') }}
+    - name: Build pinned dependencies
+      if: steps.native.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash fork/tools/android.sh dependencies
+    - name: Cache dependencies before installing Dekophony and mpv
+      if: steps.native.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/arm64/android/buildscripts/prefix/arm64
+        key: ${{ steps.native.outputs.cache-primary-key }}
+    - name: Build Dekophony, libmpv, JNI and the allstorage APK
+      shell: bash
+      env:
+        VARIANT: ${{ inputs.variant }}
+      run: bash fork/tools/android.sh build "$VARIANT"
