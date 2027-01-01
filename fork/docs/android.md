@@ -2,7 +2,7 @@
 
 [English](android.en.md) · [项目首页](../../README.md) · [原生解码器](../README.md) · [配置示例](../mpv.conf.example) · [本地构建](#在-linux-上构建)
 
-**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`，通过 `libmpv_joc_eac3.so` 调用 Dekophony 原生解码器。CI 负责 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。尚未在 Android 设备上验证安装、实时渲染性能、音画同步或声道输出。
+**实验性支持。** 使用 [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) 的界面，`ad_joc` 编入 `libmpv.so`，通过 `libmpv_joc_eac3.so` 调用 Dekophony 原生解码器。CI 负责 arm64 交叉编译、JNI 链接、调试 APK 打包和签名校验。
 
 ## 选择安装包
 
@@ -19,7 +19,9 @@
 
 ## 首次播放
 
-**AC-4 A-JOC 和 IMS** 支持应用能直接读取路径的本地 AC4、M4A、MP4 或 MOV 文件。仅提供 `content://` 地址且无法取得文件路径的来源暂不支持。A-JOC 沿用下方扬声器或耳机配置，开始播放后自动建立后台索引。IMS 支持立体声与双耳输出。查看日志中的 `AC-4 A-JOC:` 或 `AC-4 IMS:` 确认渲染方式。IMS 默认使用 64 个子带，可在 `mpv.conf` 中设置 `ad-joc-ims-bands=48`。
+**AC-4 A-JOC 和 IMS** 支持 `.ac4` 裸流及 M4A、MP4、MOV 文件。可以使用旧版选择器、目录树或文件管理器打开。若应用只取得 `content://` 地址，mpv 会使用已授权的输入流逐包解码。能否跳转取决于文档提供方。耳机模型仍需指定应用可直接读取的文件路径。
+
+A-JOC 使用下方的扬声器或耳机设置。直接读取本地文件时，A-JOC 在播放后自动建立后台索引。IMS 支持立体声与双耳输出。查看日志中的 `AC-4 A-JOC:` 或 `AC-4 IMS:` 确认渲染方式。IMS 默认使用 64 个子带，可在 `mpv.conf` 中设置 `ad-joc-ims-bands=48`。
 
 1. 打开应用的 **设置 → 高级 → 编辑 mpv.conf**，写入下面三行，保存后重新启动应用。
 2. 打开本地已知包含 E-AC-3 JOC 的电影或音频，使用播放器的音轨菜单选择目标语言。首次测试用 2.0 扬声器，无需模型或独立的 FFmpeg 程序。

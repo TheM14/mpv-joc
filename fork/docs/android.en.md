@@ -2,7 +2,7 @@
 
 [简体中文](android.md) · [Project overview](../../README.en.md) · [Native decoder](../README.en.md) · [Example configuration](../mpv.conf.example) · [Local build](#build-on-linux)
 
-**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. It calls Dekophony’s native decoder through `libmpv_joc_eac3.so`. CI handles arm64 cross-compilation, JNI linking, debug APK packaging and signature checks. Installation, real-time rendering performance, A/V sync and channel routing on a device remain untested.
+**Experimental.** The app uses the [mpv-android](https://github.com/mpv-android/mpv-android/tree/ebf1b3f0cbe9d6154a43cf6ec1ad6fc32a1b2d47) interface with `ad_joc` built into `libmpv.so`. It calls Dekophony’s native decoder through `libmpv_joc_eac3.so`. CI handles arm64 cross-compilation, JNI linking, debug APK packaging and signature checks.
 
 ## Choose a download
 
@@ -19,7 +19,9 @@ The `allstorage` variant declares [all files access](https://developer.android.c
 
 ## First playback
 
-**AC-4 A-JOC and IMS** support local AC4, M4A, MP4 and MOV files the app can read by path. Sources exposing only a `content://` URI without a readable path are unsupported. A-JOC uses the speaker or headphone settings below and starts indexing during playback. IMS supports stereo and binaural playback. Check `AC-4 A-JOC:` or `AC-4 IMS:` in the log for the rendering mode. IMS defaults to 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
+**AC-4 A-JOC and IMS** support raw `.ac4` streams and M4A, MP4 and MOV files. Use the legacy picker, document tree or a file manager. When the app receives only a `content://` URI, mpv decodes packets from the authorized stream. Seeking depends on the document provider. The headphone profile still needs a directly readable file path.
+
+A-JOC uses the speaker or headphone settings below. Background indexing starts during playback for directly accessible local A-JOC files. IMS supports stereo and binaural playback. Check `AC-4 A-JOC:` or `AC-4 IMS:` in the log for the rendering mode. IMS defaults to 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
 
 1. Open **Settings → Advanced → Edit mpv.conf** in the app. Save the three lines below and restart the app.
 2. Open a local movie or song known to contain E-AC-3 JOC and select the desired language in the audio track menu. This test uses 2.0 speakers and needs no model or separate FFmpeg executable.

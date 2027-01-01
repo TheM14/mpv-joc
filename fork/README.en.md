@@ -28,11 +28,13 @@ With `ad-joc-pcm=yes`, other registered codecs use libavcodec for decoding and l
 
 For E-AC-3 and ordinary audio, seeking clears queued packets, audio and timestamps and recreates the render stream. For ordinary audio, the first packet after a seek may be incomplete or damaged. The decoder prefers the timestamp of the first successfully decoded frame when available. The amount of audio available before the seek target depends on mpv's demuxer. Compare continuous playback from a common starting point to check PCM consistency.
 
-Local AC-4 playback uses the [file decoder adapter](native/joc_ac4.cpp). Libavformat supplies timestamps for M4A, MP4 and MOV. The [syncframe demuxer](files/demux/demux_joc_ac4.c) handles bare streams. With `ad=joc`, mpv uses its audio decoder queue and keeps the file decoder open across seeks.
+AC-4 playback from a readable local path uses the [file decoder adapter](native/joc_ac4.cpp). Libavformat supplies timestamps for M4A, MP4 and MOV. The [syncframe demuxer](files/demux/demux_joc_ac4.c) handles bare streams. With `ad=joc`, mpv uses its audio decoder queue and keeps the file decoder open across seeks.
 
-A-JOC starts background indexing on the first PCM block. Use `msg-level=ad=v` to see how many 48 kHz presentation samples the index covers and whether it is complete. On-demand seeking remains available if indexing fails. Speaker and binaural rendering use 16,384 and 81,920 samples of pre-roll respectively, rounded down to a 512-sample start boundary. If the remaining binaural block would run out before the next block is ready, the decoder primes that block before resuming playback.
+Local A-JOC playback starts background indexing on the first PCM block. Use `msg-level=ad=v` to see how many 48 kHz presentation samples the index covers and whether it is complete. On-demand seeking remains available if indexing fails. Speaker and binaural rendering use 16,384 and 81,920 samples of pre-roll respectively, rounded down to a 512-sample start boundary. If the remaining binaural block would run out before the next block is ready, the decoder primes that block before resuming playback.
 
-For M4A, MP4 and MOV over HTTP or HTTPS, mpv handles the connection, authentication, cache and seeks. A-JOC uses `open_stream` and `push_packet` to decode the packets from libavformat. Accurate seeks request about two seconds of pre-roll. The binaural mode override still applies. With `msg-level=ad=v`, look for `AC-4 A-JOC: packet input` and the initial timestamp.
+For HTTP(S), Android document URIs and file descriptors, `ad_joc` reads packets from mpv’s existing stream. The first packet selects A-JOC or IMS. The decoder stays open across seeks. IMS compensates for decoder delay and drains the remaining samples at the end. With `msg-level=ad=v`, look for `AC-4 A-JOC: packet input` or `AC-4 IMS: packet input` and the starting timestamp.
+
+Accurate seeks request about two seconds of pre-roll. If the first IMS update needs earlier frames, decoding resumes at the next independent packet within that window. The demuxer indexes syncframes for seekable raw documents and reads raw network streams sequentially.
 
 <a name="development"></a>
 
@@ -89,5 +91,9 @@ python -I tools/verify_ajoc.py `
 With `--profile`, add `--mode near` to start in near mode and follow each object's metadata. Add `--force-ajoc-mode` to compare both players with all objects fixed to near mode.
 
 For network playback, substitute a local M4A, MP4 or MOV containing A-JOC and add `--http`. The script serves that file over loopback with byte-range support. It checks native packet decoding, channel layout and sample count, then reports the maximum sample difference from local playback.
+
+Both comparison tools accept `--fd` to test decoding and seeking from an open file descriptor without a file path. For seeks in raw `.ac4` files, use `--fd` alone. Raw streams over HTTP support sequential playback only.
+
+The [IMS comparison tool](../tools/verify_ims.py) uses the AC-4-IMS-Deko CLI as its reference. Pass `--cli`, `--player` and `--http` to check file and packet decoding. `--start` counts samples per channel. Repeat it to compare several starting positions.
 
 [Project license](../LICENSE) · [mpv license text](../LICENSE-mpv) · [Third-party notices](../THIRD_PARTY_NOTICES.md)
