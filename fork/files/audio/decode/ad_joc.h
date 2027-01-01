@@ -32,4 +32,5 @@ struct ad_joc_params {
 extern const struct m_sub_options ad_joc_conf;
 struct mpv_global;
 bool ad_joc_requested(struct mpv_global *global);
+bool ad_joc_ac4_packet_source(const char *url);
 #define JOC_AC4_PREROLL 2.0

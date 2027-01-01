@@ -191,13 +191,12 @@ def main():
             struct stream *s = priv->stream;
             if (s->is_local_fs && s->is_regular) {
                 sh->codec->joc_ac4_path = talloc_strdup(sh->codec, s->path);
-            } else if (s->url && (av_stristart(s->url, "http://", NULL) ||
-                                  av_stristart(s->url, "https://", NULL)) &&
+            } else if (ad_joc_ac4_packet_source(s->url) &&
                        ad_joc_requested(demuxer->global)) {
-                // Read the existing HTTP stream through lavf, including its
-                // authentication and cache. Warm up A-JOC and Rosella on seek.
+                // Keep HTTP authentication, Android document grants and
+                // caching in mpv. Warm up the decoder and renderer on seek.
                 sh->codec->joc_ac4_packets = true;
-                sh->seek_preroll = MPMAX(sh->seek_preroll, 2.0);
+                sh->seek_preroll = MPMAX(sh->seek_preroll, JOC_AC4_PREROLL);
                 priv->seek_delay = MPMAX(priv->seek_delay, sh->seek_preroll);
             }
         }
