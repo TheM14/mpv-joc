@@ -12,15 +12,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from packet_input import add_packet_options, packet_input
 
 
-def reference(cli, source, profile, gain, int24, bands):
-    cmd = [cli, source, '--stream', '--gain-db', str(gain), '--bands', str(bands)]
-    if profile:
-        cmd.extend(['--headphones', profile])
+def reference(args, source):
+    cmd = [args.cli, source, '--stream', '--gain-db', str(args.gain), '--bands', str(args.bands)]
+    if args.profile:
+        cmd.extend(['--headphones', args.profile])
+    if args.dialnorm:
+        cmd.append('--dialnorm')
     out = subprocess.check_output(cmd, timeout=180)
     magic, version, rate, channels, count = struct.unpack_from('<4sIIIQ', out)
     if (magic, version, rate, channels, len(out)) != (b'IMSF', 1, 48000, 2, 24 + count * 8):
         raise ValueError('Unexpected AC-4-IMS-Deko stream format')
-    if not int24:
+    if not args.int24:
         return out[24:]
     # mpv transports quantized samples as float. Round the product to
     # float32 before the CLI's truncation towards zero.
@@ -40,17 +42,18 @@ def capture(args, plugin, path, start, directory, mode=None):
     if start:
         cmd.append(f'--start={start / 48000:.10f}')
     flag = 'yes' if int24 else 'no'
+    dialnorm = 'yes' if args.dialnorm else 'no'
     if plugin:
         opts = [f'joc-output={"binaural" if profile else "speaker"}',
                 f'joc-gain-db={gain}', f'joc-int24={flag}', f'joc-ims-bands={args.bands}',
-                f'joc-log={directory / "plugin.log"}']
+                f'joc-dialnorm={dialnorm}', f'joc-log={directory / "plugin.log"}']
         if profile:
             opts.append(f'joc-hrtf={profile}')
         cmd.extend([f'--script={args.plugin}', '--script-opts=' + ','.join(opts)])
     else:
         cmd.extend(['--ad=joc', f'--ad-joc-binaural={"yes" if profile else "no"}',
                     f'--ad-joc-gain-db={gain}', f'--ad-joc-int24={flag}',
-                    f'--ad-joc-ims-bands={args.bands}'])
+                    f'--ad-joc-ims-bands={args.bands}', f'--ad-joc-dialnorm={dialnorm}'])
         if profile:
             cmd.append(f'--ad-joc-hrtf={profile}')
     with packet_input(path, mode) as (source, stdin):
@@ -92,6 +95,7 @@ def main():
     parser.add_argument('--gain', type=float, default=0)
     parser.add_argument('--bands', type=int, default=64)
     parser.add_argument('--int24', action='store_true')
+    parser.add_argument('--dialnorm', action='store_true', help='Apply IMS Dialnorm at -31 dBFS')
     add_packet_options(parser)
     parser.add_argument('--start', type=int, action='append', help='sample index, repeatable')
     parser.add_argument('files', nargs='+', type=Path)
@@ -102,7 +106,7 @@ def main():
         parser.error('--http and --fd require --player')
     failures = 0
     for path in args.files:
-        ref = reference(args.cli, path, args.profile, args.gain, args.int24, args.bands)
+        ref = reference(args, path)
         for start in args.start or [0]:
             if start < 0 or start * 8 >= len(ref):
                 parser.error(f'sample {start} is outside {path.name}')

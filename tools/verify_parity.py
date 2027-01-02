@@ -51,7 +51,7 @@ def main():
     parser.add_argument('--layout', default='2.0')
     parser.add_argument('--pcm', action='store_true')
     parser.add_argument('--int24', action='store_true')
-    parser.add_argument('--dialnorm', action='store_true', help='Apply JOC Dialnorm at -31 dBFS')
+    parser.add_argument('--dialnorm', action='store_true', help='Apply Dolby Dialnorm at -31 dBFS')
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--native', action='store_true')
     mode.add_argument('--plugin', type=Path)
