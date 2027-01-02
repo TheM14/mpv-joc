@@ -24,9 +24,9 @@
   },
   "ac4ims": {
     "source": "https://github.com/TheM14/AC-4-IMS-Deko",
-    "version": "v0.1.0",
-    "commit": "d0692ef0c9fba2e2b0f50493bf3dfc3046775325",
-    "zip_sha256": "0128ad60476d180746b642fc73f24f58f049c4e24be1b23c17cdc7d8ba1ca4f0"
+    "version": "v0.1.3",
+    "commit": "759f0bd1b6fc4e5c12983b31b1c396c9f87361c4",
+    "zip_sha256": "4663df4d3a3c8353a0cd6ef22914079dd89f1ee5777b8f7a62d11c77b6315644"
   },
   "ucrt64": {
     "msys2": "2026-12-16",
