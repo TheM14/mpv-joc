@@ -1190,8 +1190,9 @@ static bool configure_ac4_output(struct mp_filter *da)
                 opts->dialnorm ? "on" : "off");
     } else {
         p->codec->codec_desc = "AC-4 IMS (AC-4-IMS-Deko)";
-        MP_INFO(da, "AC-4 IMS: %s, 48000 Hz, %s, %.2f dB, %d bands\n",
-                p->binaural ? "binaural" : "stereo", format, opts->gain_db, opts->ims_bands);
+        MP_INFO(da, "AC-4 IMS: %s, 48000 Hz, %s, %.2f dB, %d bands, dialnorm %s\n",
+                p->binaural ? "binaural" : "stereo", format, opts->gain_db, opts->ims_bands,
+                opts->dialnorm ? "on" : "off");
     }
     return true;
 }

@@ -42,6 +42,8 @@ bool Source::open(const std::string& path, const joc_decode::Settings& settings,
             if (error) *error = detail.message;
             return false;
         }
+        if (settings.dialnorm)
+            joc_log::line("AC-4 %s: Dialnorm target -31 dBFS", ac4_info_.ajoc ? "A-JOC" : "IMS");
         channels_ = ac4_info_.channels;
         total_samples_ = ac4_info_.samples;
         duration_ = static_cast<double>(total_samples_) / 48000.0;

@@ -1,7 +1,7 @@
 /* MIT License, Copyright (c) 2026 TheM14 */
 #include "audio/decode/joc_ac4.h"
 #ifdef JOC_HAS_IMS
-#include "audio/decode/joc_ims.h"
+#include "joc_ims_internal.h"
 #endif
 
 #include <dekophony/ac4_ajoc_decoder.h>
@@ -272,8 +272,7 @@ static joc_ac4 *open_session(const char *path, std::span<const uint8_t> first,
 #ifdef JOC_HAS_IMS
         session->objects.reset();
         joc_ims_error ims_error{};
-        session->ims.reset(joc_ims_open(path, options->profile, options->gain_db,
-                                        options->ims_bands, &ims_error));
+        session->ims.reset(open_ims(path, *options, &ims_error));
         if (session->ims) {
             if (path || joc_ims_feed(session->ims.get(), first.data(), first.size(), false, &ims_error)) {
                 info->channels = 2;

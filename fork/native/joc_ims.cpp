@@ -1,5 +1,5 @@
 /* MIT License, Copyright (c) 2026 TheM14 */
-#include "audio/decode/joc_ims.h"
+#include "joc_ims_internal.h"
 #include <ac4ims/decoder.h>
 
 #include <algorithm>
@@ -20,13 +20,6 @@ std::filesystem::path utf8_path(const char *text) {
     std::memcpy(value.data(), text, value.size());
     return std::filesystem::path(value);
 }
-
-ac4ims::FileOptions options(const char *profile, int bands) {
-    ac4ims::FileOptions opts;
-    opts.bands = bands;
-    if (profile && *profile) opts.headphones = utf8_path(profile);
-    return opts;
-}
 } // namespace
 
 struct joc_ims {
@@ -37,13 +30,17 @@ struct joc_ims {
     // Both decoders lend us the block until the next decode, seek or reset.
     std::span<const ac4ims::Sample> pending;
 
-    joc_ims(const char *path, const char *profile, double gain_db, int bands)
-        : gain(std::pow(10.0, gain_db / 20.0)) {
+    joc_ims(const char *path, const joc_ac4_options &options)
+        : gain(std::pow(10.0, options.gain_db / 20.0)) {
+        ac4ims::FileOptions opts;
+        opts.bands = options.ims_bands;
+        opts.target_level = options.dialnorm ? -31 : 0;
+        if (options.profile && *options.profile) opts.headphones = utf8_path(options.profile);
         if (path) {
-            file.emplace(utf8_path(path), options(profile, bands));
+            file.emplace(utf8_path(path), opts);
             refill(); // Reject unsupported files before switching tracks.
         } else {
-            stream.emplace(options(profile, bands));
+            stream.emplace(opts);
             skip = stream->delay_samples();
         }
     }
@@ -101,16 +98,24 @@ struct joc_ims {
     }
 };
 
-joc_ims *joc_ims_open(const char *path, const char *profile, double gain_db, int bands,
-                      joc_ims_error *error) {
+joc_ims *open_ims(const char *path, const joc_ac4_options &options, joc_ims_error *error) {
     try {
-        return new joc_ims(path, profile, gain_db, bands);
+        return new joc_ims(path, options);
     } catch (const std::exception &e) {
         report(error, e.what());
     } catch (...) {
         report(error, "cannot initialize AC-4 IMS decoder");
     }
     return nullptr;
+}
+
+joc_ims *joc_ims_open(const char *path, const char *profile, double gain_db, int bands,
+                      joc_ims_error *error) {
+    joc_ac4_options options{};
+    options.profile = profile;
+    options.gain_db = gain_db;
+    options.ims_bands = bands;
+    return open_ims(path, options, error);
 }
 
 void joc_ims_close(joc_ims *ims) { delete ims; }

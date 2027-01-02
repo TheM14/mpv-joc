@@ -18,7 +18,7 @@
 struct ad_joc_params {
     bool binaural;      /* binaural (stereo) output; off uses the speaker layout */
     bool pcm;           /* also decode ordinary PCM/compressed audio into the renderer */
-    bool dialnorm;      /* apply dialogue normalization when decoding the JOC bed */
+    bool dialnorm;      /* apply dialogue normalization to E-AC-3 JOC, AC-4 A-JOC and IMS */
     char *hrtf;         /* Rosella .personalized_headphone model */
     char *layout;       /* speaker layout name, e.g. "7.1" or "9.1.6" */
     bool int24;         /* quantise the output to the renderer's int24 rule */
