@@ -24,7 +24,7 @@ The `allstorage` variant declares [all files access](https://developer.android.c
 
 **AC-4 A-JOC and IMS** support raw `.ac4` streams and M4A, MP4 and MOV files. Use the legacy picker, document tree or a file manager. When the app receives only a `content://` URI, mpv decodes packets from the authorized stream. Seeking depends on the document provider. The headphone profile still needs a directly readable file path.
 
-A-JOC uses the speaker or headphone settings below. Background indexing starts during playback for directly accessible local A-JOC files. IMS supports stereo and binaural playback. Check `AC-4 A-JOC:` or `AC-4 IMS:` in the log for the rendering mode. IMS defaults to 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
+A-JOC uses the speaker or headphone settings below. Background indexing starts during playback for directly accessible local A-JOC files. IMS supports stereo and binaural playback. Set `ad-joc-dialnorm=yes` to target a dialogue level of −31 dBFS for both A-JOC and IMS. Check `AC-4 A-JOC:` or `AC-4 IMS:` in the log for the rendering mode. IMS defaults to 64 bands. Set `ad-joc-ims-bands=48` in `mpv.conf` to use 48.
 
 1. Open **Settings → Advanced → Edit mpv.conf** in the app. Save the three lines below and restart the app.
 2. Open a local movie or song known to contain E-AC-3 JOC and select the desired language in the audio track menu. This test uses 2.0 speakers and needs no model or separate FFmpeg executable.

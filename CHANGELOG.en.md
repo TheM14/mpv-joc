@@ -26,14 +26,14 @@
 ### Rendering changes
 
 - A-JOC binaural playback follows each object's mode by default. Enable `joc-force-ajoc-mode` or `ad-joc-force-ajoc-mode` to use the selected distance (`near`, `mid` or `far`) for every object.
-- Both integrations support Dolby Dialnorm for 5.1, 7.1 and 5.1.2 JOC beds. Enable `joc-dialnorm` or `ad-joc-dialnorm` to target a dialogue level of −31 dBFS. Both options default to off.
+- E-AC-3 JOC, AC-4 A-JOC and IMS share the same Dolby Dialnorm setting. Enable `joc-dialnorm` in the plugin or `ad-joc-dialnorm` in the native decoder to target −31 dBFS. Both options default to off.
 - [Ordinary audio takeover](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39) corrects the elevation of fixed sources and keeps valid samples in very short clips and partial final frames.
 - [Some 7.1 streams](https://github.com/TheM14/Dekophony/commit/285543b0b1096480c5e60c8e537a82f42cd671df) now route the LFE channel correctly when individual frames lack JOC metadata.
 - [Speaker rendering](https://github.com/TheM14/Dekophony/commit/e585346f0ea5e68d4005c787d7da63f34713f53d) clears residual state when restarting playback from the beginning.
 
 ### Build and verification
 
-- Default builds link [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) statically. Run the upstream module tests on Windows and use the [A-JOC comparison tool](tools/verify_ajoc.py) to compare PCM from both playback paths.
+- Default builds link [Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) and [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) statically. Run the upstream A-JOC module tests on Windows and use the [A-JOC comparison tool](tools/verify_ajoc.py) to compare PCM from both playback paths.
 - The [dependency lock](deps.lock.json) pins mpv v0.42.0, Dekophony, mpv-android and key build dependencies separately. Builds patch a private copy of mpv and check compatibility with upstream HEAD separately.
 - Windows CI builds the plugin, mpv and libmpv and checks runtime dependencies and fallback playback. A new [comparison tool](tools/verify_parity.ps1) checks complete PCM recordings.
 - Android CI again signs `mpv-joc-android-apk` with the repository key on pushes to `main` and manual runs. A separate manual workflow builds `mpv-joc-android-apk-debug`.

@@ -22,7 +22,7 @@ script-opt=joc-layout=2.0
 # script-opt=joc-ffmpeg=D:/Audio/ffmpeg/bin/ffmpeg.exe
 # script-opt=joc-pcm=yes
 
-# Optional Dolby Dialnorm for JOC tracks only (default: no).
+# Optional Dolby Dialnorm for E-AC-3 JOC, AC-4 A-JOC and IMS (default: no).
 # Target dialogue level is -31 dBFS. Dynamic range compression stays off.
 # script-opt=joc-dialnorm=yes
 

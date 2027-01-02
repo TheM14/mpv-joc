@@ -8,8 +8,8 @@
 
 Both integrations play local `.ac4` streams and M4A, MP4 or MOV files with a single unencrypted AC-4 track. The native player also streams A-JOC and IMS over HTTP or HTTPS.
 
-- **A-JOC** uses [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) and the existing speaker layout, Rosella headphone model, Dialnorm, gain and 24-bit quantization settings. Local files are indexed in the background during playback. The first jump beyond the indexed range may take a few extra seconds.
-- **IMS** uses [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) for two-channel output at 48 kHz. It shares the headphone model, gain and 24-bit quantization settings. Speaker mode plays the stereo core. Speaker layouts and Dialnorm have no effect on IMS.
+- **A-JOC** uses [Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) and the existing speaker layout, Rosella headphone model, Dialnorm, gain and 24-bit quantization settings. Local files are indexed in the background during playback. The first jump beyond the indexed range may take a few extra seconds.
+- **IMS** uses [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) for two-channel output at 48 kHz. It shares the headphone model, Dialnorm, gain and 24-bit quantization settings. Speaker mode plays the stereo core regardless of the selected layout.
 
 ## Integration options
 
@@ -147,7 +147,7 @@ In `mpv.conf`, use one `script-opt=joc-key=value` line per plugin option. For th
 
 **Forcing the A-JOC binaural distance** applies the selected mode even to objects marked `Off`. Object positions, motion and gain still follow the track. This setting affects only A-JOC binaural output.
 
-**Dolby Dialnorm** uses the dialogue level in the bitstream to adjust the E-AC-3 JOC bed or A-JOC object levels before rendering. For example, a track tagged at −20 dBFS plays about 11 dB quieter. Set `script-opt=joc-dialnorm=yes` for the plugin or `ad-joc-dialnorm=yes` for the native decoder. Dynamic range compression stays off. Ordinary PCM takeover is unaffected.
+**Dolby Dialnorm** uses the dialogue level in the bitstream to adjust the E-AC-3 JOC bed, A-JOC object levels or IMS stereo signal before rendering. For example, a track tagged at −20 dBFS plays about 11 dB quieter. Set `script-opt=joc-dialnorm=yes` for the plugin or `ad-joc-dialnorm=yes` for the native decoder. Dynamic range compression stays off. Ordinary PCM takeover is unaffected.
 
 Both integrations default to float32 output. With 24-bit quantization enabled, the plugin delivers 24-bit integer PCM. The native decoder passes the quantized samples to mpv as float32.
 

@@ -16,7 +16,7 @@ The Windows plugin, native player and Android builds include the Dekophony core 
 
 ## Dekophony AC-4 Decoder
 
-[Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) · [MIT](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.2/LICENSE) · Copyright (c) 2027 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.2/THIRD_PARTY_NOTICES.md)
+[Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) · [MIT](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.4/LICENSE) · Copyright (c) 2027 TheM14 · [上游第三方声明 / Upstream notices](https://github.com/TheM14/Dekophony-AC-4-Decoder/blob/v1.0.4/THIRD_PARTY_NOTICES.md)
 
 Windows 插件以及 Windows 和 Android 原生播放器的 `mpv_joc_eac3` 适配库静态链接 `ac4_ajoc_decoder`，并复用同一版本的 Dekophony 扬声器和 Rosella 双耳渲染器。
 
@@ -24,7 +24,7 @@ The Windows plugin and the native `mpv_joc_eac3` adapter on Windows and Android 
 
 ## AC-4-IMS-Deko
 
-[AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/d0692ef0c9fba2e2b0f50493bf3dfc3046775325) · [MIT](https://github.com/TheM14/AC-4-IMS-Deko/blob/d0692ef0c9fba2e2b0f50493bf3dfc3046775325/LICENSE) · Copyright (c) 2026 TheM14
+[AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/759f0bd1b6fc4e5c12983b31b1c396c9f87361c4) · [MIT](https://github.com/TheM14/AC-4-IMS-Deko/blob/759f0bd1b6fc4e5c12983b31b1c396c9f87361c4/LICENSE) · Copyright (c) 2026 TheM14
 
 Windows 插件以及 Windows 和 Android 原生播放器的 `mpv_joc_eac3` 适配库静态链接 `ac4ims`，用于 IMS 立体声解码和双耳渲染。
 

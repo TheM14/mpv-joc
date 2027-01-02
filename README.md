@@ -8,8 +8,8 @@
 
 两种接入方式都支持本地 `.ac4` 裸流和含单条未加密 AC-4 音轨的 M4A、MP4、MOV 文件。原生版还支持通过 HTTP 或 HTTPS 播放 A-JOC 和 IMS。
 
-- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.2](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.2) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。播放本地文件时，解码器在后台建立索引。首次跳到索引尚未覆盖的位置可能需要多等几秒。
-- **IMS** 使用 [AC-4-IMS-Deko v0.1.0](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.0) 输出 48 kHz 双声道。可用同一耳机模型、增益和 24 位量化设置。扬声器模式播放立体声，布局和 Dialnorm 对 IMS 无效。
+- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。播放本地文件时，解码器在后台建立索引。首次跳到索引尚未覆盖的位置可能需要多等几秒。
+- **IMS** 使用 [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) 输出 48 kHz 双声道。沿用耳机模型、Dialnorm、增益和 24 位量化设置。扬声器模式播放立体声，不受扬声器布局影响。
 
 ## 接入方式
 
@@ -147,7 +147,7 @@ ad-joc-binaural=yes
 
 **固定 A-JOC 双耳距离**时，音轨中标为 `Off` 的对象也会使用所选距离。对象的位置、运动和增益仍随音轨变化。这个开关只影响 A-JOC 双耳输出。
 
-**Dolby Dialnorm** 根据码流标注的对白响度，在渲染前调整 E-AC-3 JOC 的基础音频或 A-JOC 的对象电平。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
+**Dolby Dialnorm** 根据码流标注的对白响度，在渲染前调整 E-AC-3 JOC 的基础音频、A-JOC 的对象电平或 IMS 的立体声信号。例如，标注为 −20 dBFS 的音轨会整体降低约 11 dB。插件用 `script-opt=joc-dialnorm=yes`，原生版用 `ad-joc-dialnorm=yes`。开启后动态范围压缩仍保持关闭，普通 PCM 接管不受影响。
 
 默认输出 float32。开启 24 位量化后，插件交付 24 位整数 PCM，原生版将量化后的样本以 float32 交给 mpv。
 

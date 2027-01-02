@@ -72,7 +72,7 @@ Record a baseline using the same decoder and playback path. Match the media, tra
 
 `-Native` captures mpv's floating-point PCM output, which may include channel reordering or filtering. Plugin mode downloads the external WAV directly. Use `-Rosella` for the model and `-Int24` for quantization. The test tool requires a model with `-Pcm`. Keep a separate baseline for each command.
 
-To test `-Dialnorm`, use a JOC track with a dialogue level above −31 dBFS and a baseline recorded with Dialnorm enabled. A track tagged at −31 dBFS should give identical results with the option on and off.
+To test `-Dialnorm`, use an E-AC-3 JOC, AC-4 A-JOC or IMS track with a dialogue level above −31 dBFS and a baseline recorded with Dialnorm enabled. A track tagged at −31 dBFS should give identical results with the option on and off.
 
 The [comparison tool](../tools/compare_wav.py) checks format, channel mask, frame count and SHA-256 of the full PCM payload. For matching formats it reports the first differing byte, sample frame and channel. Device output, frames delivered by the decoder and the player's output recording are distinct measurement points.
 
@@ -94,6 +94,6 @@ For network playback, substitute a local M4A, MP4 or MOV containing A-JOC and ad
 
 Both comparison tools accept `--fd` to test decoding and seeking from an open file descriptor without a file path. For seeks in raw `.ac4` files, use `--fd` alone. Raw streams over HTTP support sequential playback only.
 
-The [IMS comparison tool](../tools/verify_ims.py) uses the AC-4-IMS-Deko CLI as its reference. Pass `--cli`, `--player` and `--http` to check file and packet decoding. `--start` counts samples per channel. Repeat it to compare several starting positions.
+The [IMS comparison tool](../tools/verify_ims.py) uses the AC-4-IMS-Deko CLI as its reference. Pass `--cli`, `--player` and `--http` to check file and packet decoding. Add `--dialnorm` to set the dialogue target to −31 dBFS in both the CLI and the player. `--start` counts samples per channel. Repeat it to compare several starting positions.
 
 [Project license](../LICENSE) · [mpv license text](../LICENSE-mpv) · [Third-party notices](../THIRD_PARTY_NOTICES.md)

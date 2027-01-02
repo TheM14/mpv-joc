@@ -21,7 +21,7 @@ ad-joc-layout=2.0
 # PCM takeover is off by default. It uses the same output settings as JOC.
 # ad-joc-pcm=yes
 
-# Optional Dolby Dialnorm for JOC tracks only (default: no).
+# Optional Dolby Dialnorm for E-AC-3 JOC, AC-4 A-JOC and IMS (default: no).
 # Target dialogue level is -31 dBFS. Dynamic range compression stays off.
 # ad-joc-dialnorm=yes
 

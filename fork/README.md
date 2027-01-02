@@ -72,7 +72,7 @@ E-AC-3 和普通音频跳转时，解码器清空旧包、音频和时间戳，�
 
 `-Native` 抓取 mpv 的浮点 PCM 输出，可能包含播放器的声道重排或滤镜。插件模式直接下载外部轨的 WAV。`-Rosella` 可指定模型，`-Int24` 启用量化，测试脚本的 `-Pcm` 需要同时指定模型。两条命令各用自己的基线。
 
-用 `-Dialnorm` 验证对白响度调整时，请选用对白电平高于 −31 dBFS 的 JOC 素材，并与同样开启 Dialnorm 的基线比较。标注为 −31 dBFS 的音轨在开关前后应保持一致。
+用 `-Dialnorm` 验证对白响度调整时，请选用对白电平高于 −31 dBFS 的 E-AC-3 JOC、AC-4 A-JOC 或 IMS 音轨，并与同样开启 Dialnorm 的基线比较。标注为 −31 dBFS 的音轨在开关前后应保持一致。
 
 [比较工具](../tools/compare_wav.py) 检查格式、声道掩码、帧数和完整 PCM 的 SHA-256，并在格式一致时报告首个不同字节、采样帧和声道。实际声卡输出、解码器交给 mpv 的帧和 mpv 输出端的录音属于不同的测量位置。
 
@@ -94,6 +94,6 @@ python -I tools/verify_ajoc.py `
 
 两个对照工具都可加 `--fd`，让 mpv 从已打开的文件描述符读取数据，用来验证没有直接文件路径时的解码和定位。对 `.ac4` 裸流测试跳转时，请单独使用 `--fd`，网络裸流仅支持顺序播放。
 
-[IMS 对照工具](../tools/verify_ims.py) 使用 AC-4-IMS-Deko 的 CLI 作为参考。指定 `--cli`、`--player` 和 `--http` 可对照本地与逐包解码。`--start` 的单位是每声道采样数，可以重复指定以检查多个起点。
+[IMS 对照工具](../tools/verify_ims.py) 使用 AC-4-IMS-Deko 的 CLI 作为参考。指定 `--cli`、`--player` 和 `--http` 可对照本地与逐包解码。加上 `--dialnorm` 可让 CLI 和播放器都按 −31 dBFS 的对白目标电平解码。`--start` 的单位是每声道采样数，可以重复指定以检查多个起点。
 
 [项目许可](../LICENSE) · [mpv 许可文本](../LICENSE-mpv) · [第三方声明](../THIRD_PARTY_NOTICES.md)
