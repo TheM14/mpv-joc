@@ -4,11 +4,11 @@
 
 **mpv-joc** plays **E-AC-3 JOC**, **AC-4 A-JOC** and **AC-4 IMS (Immersive Stereo)** in mpv. All three support binaural rendering. E-AC-3 JOC and A-JOC also support speaker layouts up to 9.1.6.
 
-[Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
+[Dekophony 2.3.1](https://github.com/TheM14/Dekophony/tree/v2.3.1) decodes E-AC-3 natively, reconstructs audio objects from JOC data and spatial metadata, and renders 48 kHz PCM. mpv handles A/V sync, filtering and device output. E-AC-3 tracks without JOC stay with mpv’s regular decoder.
 
 Both integrations play local `.ac4` streams and M4A, MP4 or MOV files with a single unencrypted AC-4 track. The native player also streams A-JOC and IMS over HTTP or HTTPS.
 
-- **A-JOC** uses [Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) and the existing speaker layout, Rosella headphone model, Dialnorm, gain and 24-bit quantization settings. Local files are indexed in the background during playback. The first jump beyond the indexed range may take a few extra seconds.
+- **A-JOC** uses [Dekophony AC-4 Decoder v1.0.5](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.5) and the existing speaker layout, Rosella headphone model, Dialnorm, gain and 24-bit quantization settings. Local files are indexed in the background during playback. The first jump beyond the indexed range may take a few extra seconds.
 - **IMS** uses [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) for two-channel output at 48 kHz. It shares the headphone model, Dialnorm, gain and 24-bit quantization settings. Speaker mode plays the stereo core regardless of the selected layout.
 
 ## Integration options
@@ -187,7 +187,7 @@ Leave this off for JOC alone. When enabled, FFmpeg decodes ordinary audio and De
 
 ## Speaker layouts and channel order
 
-Both integrations read speaker positions from [Dekophony’s speaker renderer](https://github.com/TheM14/Dekophony/blob/v2.3.0/module/dolby_equal_power_speaker_renderer/README.en.md). The table uses mpv speaker names in renderer order. For 7.1, channels 5 and 6 are the rear surrounds and channels 7 and 8 are the side surrounds.
+Both integrations read speaker positions from [Dekophony’s speaker renderer](https://github.com/TheM14/Dekophony/blob/v2.3.1/module/dolby_equal_power_speaker_renderer/README.en.md). The table uses mpv speaker names in renderer order. For 7.1, channels 5 and 6 are the rear surrounds and channels 7 and 8 are the side surrounds.
 
 | Layout | Channels | Dekophony output order |
 |---|---|---|
@@ -236,7 +236,7 @@ On Windows x64, install Git, Visual Studio 2022 with Desktop development with C+
 
 The first command produces `build/windows/artifacts/cplugin/`. The second builds both integrations, stages the player in `build/windows/artifacts/player/` and compares PCM after regular E-AC-3 fallback. Both scripts accept `-Python` to select the interpreter.
 
-The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.3.0/include/dekophony_stream.h).
+The [dependency lock](deps.lock.json) records [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0), [Dekophony v2.3.1](https://github.com/TheM14/Dekophony/tree/v2.3.1), mpv-android and other dependencies separately. Each artifact has a `build-info.json` with source revisions and file digests. See [patching, development and PCM comparisons](fork/README.en.md#development-and-builds), [Android builds](fork/docs/android.en.md#build-on-linux) and the [Dekophony streaming API](https://github.com/TheM14/Dekophony/blob/v2.3.1/include/dekophony_stream.h).
 
 Default builds include A-JOC. To run the upstream decoder tests in a separate build directory, use the following commands. `JOC_ENABLE_IMS=OFF` disables only IMS.
 

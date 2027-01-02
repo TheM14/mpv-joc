@@ -4,11 +4,11 @@
 
 **mpv-joc** 让 mpv 播放 **E-AC-3 JOC**、**AC-4 A-JOC** 和 **AC-4 IMS（Immersive Stereo）**。三种格式均支持双耳渲染。E-AC-3 JOC 和 A-JOC 支持最高 9.1.6 声道的扬声器输出。
 
-[Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
+[Dekophony 2.3.1](https://github.com/TheM14/Dekophony/tree/v2.3.1) 原生解码 E-AC-3，结合 JOC 数据和空间元数据重建音频对象，渲染为 48 kHz PCM。mpv 负责音画同步、滤镜和设备输出。没有 JOC 元数据的 E-AC-3 音轨由 mpv 常规解码。
 
 两种接入方式都支持本地 `.ac4` 裸流和含单条未加密 AC-4 音轨的 M4A、MP4、MOV 文件。原生版还支持通过 HTTP 或 HTTPS 播放 A-JOC 和 IMS。
 
-- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。播放本地文件时，解码器在后台建立索引。首次跳到索引尚未覆盖的位置可能需要多等几秒。
+- **A-JOC** 使用 [Dekophony AC-4 Decoder v1.0.5](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.5) 解码，沿用扬声器布局、Rosella 耳机模型、Dialnorm、增益和 24 位量化设置。播放本地文件时，解码器在后台建立索引。首次跳到索引尚未覆盖的位置可能需要多等几秒。
 - **IMS** 使用 [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) 输出 48 kHz 双声道。沿用耳机模型、Dialnorm、增益和 24 位量化设置。扬声器模式播放立体声，不受扬声器布局影响。
 
 ## 接入方式
@@ -187,7 +187,7 @@ ad-joc-binaural=yes
 
 ## 扬声器布局与声道顺序
 
-两种接入方式都从 [Dekophony 的扬声器渲染器](https://github.com/TheM14/Dekophony/blob/v2.3.0/module/dolby_equal_power_speaker_renderer/README.md#输出与声道顺序)读取各声道的位置。下表按渲染器的输出顺序列出 mpv 声道名。以 7.1 为例，第 5、6 路是后环绕，第 7、8 路是侧环绕。
+两种接入方式都从 [Dekophony 的扬声器渲染器](https://github.com/TheM14/Dekophony/blob/v2.3.1/module/dolby_equal_power_speaker_renderer/README.md#输出与声道顺序)读取各声道的位置。下表按渲染器的输出顺序列出 mpv 声道名。以 7.1 为例，第 5、6 路是后环绕，第 7、8 路是侧环绕。
 
 | 布局 | 声道数 | Dekophony 输出顺序 |
 |---|---|---|
@@ -236,7 +236,7 @@ ad-joc-binaural=yes
 
 第一条生成 `build/windows/artifacts/cplugin/`。第二条同时构建插件和原生播放器，将播放器放在 `build/windows/artifacts/player/`，并比较普通 E-AC-3 回退后的 PCM。两个脚本都接受 `-Python` 指定解释器。
 
-[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.3.0/include/dekophony_stream.h)。
+[依赖锁文件](deps.lock.json) 分别记录 [mpv v0.42.0](https://github.com/mpv-player/mpv/releases/tag/v0.42.0)、[Dekophony v2.3.1](https://github.com/TheM14/Dekophony/tree/v2.3.1) 和 mpv-android 等依赖。各产物的 `build-info.json` 记录实际提交与文件校验值。参阅[补丁、联调和 PCM 对照](fork/README.md#开发与构建)、[Android 构建](fork/docs/android.md#在-linux-上构建)和 [Dekophony 流接口](https://github.com/TheM14/Dekophony/blob/v2.3.1/include/dekophony_stream.h)。
 
 默认构建已包含 A-JOC。要在独立目录运行解码器的上游测试，可使用以下命令。`JOC_ENABLE_IMS=OFF` 仅关闭 IMS。
 

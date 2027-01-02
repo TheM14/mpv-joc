@@ -6,7 +6,7 @@
 
 ### Upgrading
 
-- Windows and Android now use [Dekophony 2.3.0](https://github.com/TheM14/Dekophony/tree/v2.3.0) to decode E-AC-3 JOC natively. The plugin plays JOC without `ffmpeg.exe`. Ordinary PCM takeover still uses FFmpeg. E-AC-3 without JOC stays with mpv’s regular decoder.
+- Windows and Android now use [Dekophony 2.3.1](https://github.com/TheM14/Dekophony/tree/v2.3.1) to decode E-AC-3 JOC natively. The plugin plays JOC without `ffmpeg.exe`. Ordinary PCM takeover still uses FFmpeg. E-AC-3 without JOC stays with mpv’s regular decoder.
 - Added AC-4 A-JOC playback to the Windows plugin and native decoder with speaker and Rosella binaural rendering, Dialnorm, background indexing and seek pre-roll. The plugin derives bare stream duration from rendered PCM. The native decoder uses mpv’s audio queue.
 - The Windows plugin, native Windows player and Android arm64 app support AC-4 IMS stereo decoding and binaural rendering with the existing headphone profile.
 - When upgrading the Windows plugin, replace `scripts/joc_mpv.dll` and the seven `dekophony_*.dll` files in its parent directory together. Remove any previous `joc-core` override or point it to the matching `dekophony_core.dll`.
@@ -25,6 +25,7 @@
 
 ### Rendering changes
 
+- [Rosella](https://github.com/TheM14/Dekophony/tree/v2.3.1/module/rosella_binaural_renderer) uses less CPU for binaural playback of E-AC-3 JOC and AC-4 A-JOC. Existing headphone models and settings still work.
 - A-JOC binaural playback follows each object's mode by default. Enable `joc-force-ajoc-mode` or `ad-joc-force-ajoc-mode` to use the selected distance (`near`, `mid` or `far`) for every object.
 - E-AC-3 JOC, AC-4 A-JOC and IMS share the same Dolby Dialnorm setting. Enable `joc-dialnorm` in the plugin or `ad-joc-dialnorm` in the native decoder to target −31 dBFS. Both options default to off.
 - [Ordinary audio takeover](https://github.com/TheM14/Dekophony/commit/47f3106d7bc49f4d8433af164892b9111ef34a39) corrects the elevation of fixed sources and keeps valid samples in very short clips and partial final frames.
@@ -33,7 +34,7 @@
 
 ### Build and verification
 
-- Default builds link [Dekophony AC-4 Decoder v1.0.4](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.4) and [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) statically. Run the upstream A-JOC module tests on Windows and use the [A-JOC comparison tool](tools/verify_ajoc.py) to compare PCM from both playback paths.
+- Default builds link [Dekophony AC-4 Decoder v1.0.5](https://github.com/TheM14/Dekophony-AC-4-Decoder/tree/v1.0.5) and [AC-4-IMS-Deko v0.1.3](https://github.com/TheM14/AC-4-IMS-Deko/tree/v0.1.3) statically. Run the upstream A-JOC module tests on Windows and use the [A-JOC comparison tool](tools/verify_ajoc.py) to compare PCM from both playback paths.
 - The [dependency lock](deps.lock.json) pins mpv v0.42.0, Dekophony, mpv-android and key build dependencies separately. Builds patch a private copy of mpv and check compatibility with upstream HEAD separately.
 - Windows CI builds the plugin, mpv and libmpv and checks runtime dependencies and fallback playback. A new [comparison tool](tools/verify_parity.ps1) checks complete PCM recordings.
 - Android CI again signs `mpv-joc-android-apk` with the repository key on pushes to `main` and manual runs. A separate manual workflow builds `mpv-joc-android-apk-debug`.
