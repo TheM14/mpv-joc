@@ -17,9 +17,9 @@
   },
   "ac4ajoc": {
     "source": "https://github.com/TheM14/Dekophony-AC-4-Decoder",
-    "version": "v1.0.4",
-    "commit": "83dbce41a3838ca5d48bfab6531d352d84427ccc",
-    "zip_sha256": "9f095a83f999d181eb5c1dc150cf04a1a3a259533ce1b5fc62e7b8bd2dc37f98",
+    "version": "v1.0.5",
+    "commit": "b206ea70c3f92a308c034f672a43502b376842a8",
+    "zip_sha256": "1e8782551e4d987928cff91c78d06a3e3de2cac22a1adf8d90f4189aab32ea05",
     "abi": 1
   },
   "ac4ims": {
